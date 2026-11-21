@@ -14,6 +14,9 @@
     <SelfContained>false</SelfContained>
     <!-- DPI の扱いを OS 任せにせず、マニフェストで PerMonitorV2 を明示する。 -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- アイコンは、ここの 1 か所だけで決める。窓の Icon は設定しない: WPF は、Icon の無い窓に、起動した exe のアイコンを使う(ShowInTaskbar=false の窓も)。
+         .ico は exe の Win32 資源に入る(配布の zip のファイルは増えない)。作り直す道具は tools/icon/New-AppIcon.ps1。 -->
+    <ApplicationIcon>..\..\assets\icon\icon.ico</ApplicationIcon>
     <!-- App.xaml を使わない。起動は Program.Main に明示的に書く(AGENTS.md「すべて明示的に」)。 -->
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
   </PropertyGroup>
