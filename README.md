@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon/icon-256.png" width="128" height="128" alt="Ohanami のアイコン。桜の花に、虫眼鏡が重なっている"></p>
+
 # Ohanami
 
 Ohanami is a local-only screenshot search app for Windows, made for game screenshots. For each image it builds an index (the text on the screen, a short description, and an image feature vector), so you can find a screenshot by what a character said, by what was going on, or by how it looks. Images, search words and the index never leave your PC; the only network access is downloading the model files, and only when you press a button. It needs Windows 11 and an NVIDIA RTX GPU (8 GB VRAM or more). The documentation and the code comments are written in Japanese.
