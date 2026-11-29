@@ -2,7 +2,7 @@
 
 # Ohanami
 
-Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. It is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and an NVIDIA RTX GPU with 8 GB of VRAM or more. The documentation and the code comments are in Japanese.
+Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. Ohanami is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and an NVIDIA RTX GPU with 8 GB of VRAM or more. The documentation and the code comments are in Japanese.
 
 ゲームのスクリーンショットを、セリフ・場面の文脈・見た目で探せる、Windows 向けのアプリです。外部のサービスは使わず、画像・検索語・インデックスは PC の中に置きます。
 
@@ -64,7 +64,7 @@ Ohanami is a local-only screenshot search app for Windows, made for game screens
 
 ### 起動で警告が出たとき
 
-zip には電子署名がありません。そのため、最初の起動で Windows の SmartScreen が「Windows によって PC が保護されました」と出ることがあります。そのときは、「詳細情報」を押し、出てくる「実行」を押してください。
+zip には電子署名がありません。そのため、最初の起動で Windows の SmartScreen が「Windows によって PC が保護されました」と出ることがあります。そのときは、**「詳細情報」を押し、出てくる「実行」を押して**ください。
 
 スマート アプリ コントロール (Smart App Control) がオンの Windows 11 では、署名がないため、zip の中のアプリを起動できません。SAC をオンにした Windows で確認済みで、Ohanami 自身と、同梱の llama.cpp・SQLite のファイルが止められます。個別のアプリだけを許す方法はありません。状態は、「設定」→「Windows セキュリティ」→「アプリとブラウザー コントロール」の「Smart App Control」で、「オン」「評価」「オフ」のどれかが分かります。「オン」のときは、この PC では使えません。「オフ」にすると使えます。「評価」は、オンになる前の段階です。オフにしたあと、更新プログラムによっては、再びオンにできます (Microsoft の説明)。オフにするかどうかは、ご自身で決めてください。
 
@@ -153,7 +153,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 消すときは、Ohanami を閉じてから、アプリのフォルダにある `Ohanami-RemoveData.cmd` を開きます。
 
 1. 消す物の一覧と大きさが出ます。`1` と `2` のどちらでも消す物(モデルのファイル、サムネイル)と、`2` だけが消す物(インデックス・手動タグ・ログ)に分かれています。
-2. 数字を打って、Enter を押します。`1` は「モデルのファイルとサムネイル (約 X)」で、X は、モデルのファイル・取りかけ・サムネイルの合計です(モデルのファイルの約 10.8GB と、サムネイルの分が空きます)。`2` は「すべて (モデルのファイル・サムネイル・インデックス・手動タグ・ログ)」で、インデックスは作り直すのに時間がかかり、手動タグは作り直せません。そのため `2` は、失う物が出るので、`y` を打つと消します。`y` 以外を打つか、何も打たないと、何も消さずに終わります。`1` は、消す物がモデルのファイル(取り直せます)とサムネイル(次に一覧や詳細を表示したときに作り直されます)だけなので、すぐ消します。
+2. 数字を打って、Enter を押します。`1` は「モデルのファイルとサムネイル (約 X)」で、X は、モデルのファイル・取りかけ・サムネイルの合計です(モデルのファイルの約 10.8GB と、サムネイルの分が空きます)。`2` は「すべて (モデルのファイル・サムネイル・インデックス・手動タグ・ログ)」で、インデックスは作り直すのに時間がかかり、手動タグは作り直せません。`2` は、失う物が出て、`y` を打つと消します。`y` 以外を打つか、何も打たないと、何も消さずに終わります。`1` は、消す物がモデルのファイル(取り直せます)とサムネイル(次に一覧や詳細を表示したときに作り直されます)だけなので、すぐ消します。
 3. 終わりに、消した物・消せなかった物・残した物が出ます。何かキーを押すと、窓が閉じます。
 4. アプリのフォルダは、消えません。最後に、手で消してください。
 
@@ -161,7 +161,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 `Ohanami-RemoveData.cmd` は、隣の `Ohanami-RemoveData.ps1` を動かします。そのとき、この 1 回の実行に限って、PowerShell の実行ポリシーを外します(`-ExecutionPolicy Bypass`)。PC の設定は変えません。消すのは、上の表にある名前の物だけで、一覧に無い物は、残して知らせます。
 
-消さない物は、スクリーンショットのフォルダ(元のファイル)と、アプリのフォルダです。`%LOCALAPPDATA%\Ohanami` に自分で置いた物と、別の場所に置いたモデルのファイル(上の表の(1)・(2))も、消しません。`1` は、さらに、インデックス・手動タグ(`ohanami.db` とその付随のファイル)・DB の複製・ログ・`llama-server.pid` も消しません。これらは `2` が消します。
+消さない物は、スクリーンショットのフォルダ(元のファイル)と、アプリのフォルダです。`%LOCALAPPDATA%\Ohanami` に自分で置いた物と、別の場所に置いたモデルのファイル(上の表の(1)・(2))も、消しません。`1` は、さらに、インデックス・手動タグ(`ohanami.db` とその付随のファイル)・DB の複製・ログ・`llama-server.pid` も消しません(これらは `2` が消します)。
 
 スクリプトが動かない PC(グループ ポリシーで実行ポリシーが決められている、スマート アプリ コントロールがオン、など)や、先にアプリのフォルダを消してしまったときは、手で消します。アプリのフォルダと、`%LOCALAPPDATA%\Ohanami` を消します。`OHANAMI_DATA_DIR` を使っていた人は、`%LOCALAPPDATA%\Ohanami` ではなく、その環境変数が指す場所を消します。モデルのファイルも、既定ではその場所の `models` にあるので、約 10.8GB が空きます。モデルだけ残したいときは、`models` フォルダを別の場所に移してから消してください。その場所に、ほかの物を自分で置いていたときは、上の表の物だけを消してください。
 
@@ -200,7 +200,7 @@ Ohanami 本体のコードは MIT License([LICENSE](LICENSE))です。配布の 
 - Microsoft の商標を、アプリの名前に使わないこと。Microsoft の推薦を示さないこと。
 - この DLL は、現状のまま(as is)で提供されること。保証は無いこと。Microsoft とその供給者は、間接損害・特別損害などの責任を負わないこと(責任の範囲は、使用許諾条件の原文のとおり)。
 
-使用許諾条件の全文は、[VisualStudio2022-Community-license.txt](licenses/VisualStudio2022-Community-license.txt) にあります。この DLL を含む Ohanami を、さらに配る人は、受け取る人にも、同じ条件への同意を求めます。
+使用許諾条件の全文は、[VisualStudio2022-Community-license.txt](licenses/VisualStudio2022-Community-license.txt) にあります。この DLL を含む Ohanami を、さらに配る人は、受け取る人にも、同じ条件への同意を求める必要があります。
 
 ### モデル
 
