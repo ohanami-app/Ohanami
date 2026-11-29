@@ -2,9 +2,11 @@
 
 # Ohanami
 
-Ohanami is a local-only screenshot search app for Windows, made for game screenshots. For each image it builds an index (the text on the screen, a short description, and an image feature vector), so you can find a screenshot by what a character said, by what was going on, or by how it looks. Images, search words and the index never leave your PC; the only network access is downloading the model files, and only when you press a button. It needs Windows 11 and an NVIDIA RTX GPU (8 GB VRAM or more). The documentation and the code comments are written in Japanese.
+Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It started as a replacement for Screenshots.ai, which shut down: a free way to transcribe and search game screenshots, built to run within what an RTX 3070 can handle. For each image it builds an index (the text on the screen, a short description, and an image feature vector), so you can find a screenshot by what a character said, by what was going on, or by how it looks. Images, search words and the index never leave your PC; the only network access is downloading the model files, and only when you press a button. It needs Windows 11 and an NVIDIA RTX GPU (8 GB VRAM or more). The documentation and the code comments are written in Japanese.
 
 ゲームのスクリーンショットを、セリフ・場面の文脈・見た目で探せる、Windows 向けのアプリです。外部のサービスは使わず、画像・検索語・インデックスは PC の中に置きます。
+
+元々は、Screenshots.ai というサービス・アプリを使っていました。そのサービスが終わってしまい、ゲームのスクリーンショットの文字起こしと検索を、無料でできる手段を探していました。幸い、手元に RTX 3070 があったので、これでできる範囲で、PC の中で完結するアプリを作ることにしました。
 
 **テキスト検索**で「回復薬が足りない」を探したところです。画面に写っているセリフが一致した画像が、先頭に出ます。
 
