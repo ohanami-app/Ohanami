@@ -116,7 +116,7 @@ public sealed class OrtTelemetryGuardTests
     [Fact]
     public void EnsureEnv_returns_the_one_process_wide_environment_every_time()
     {
-        // 診断イベントを止める呼び出し(DisableTelemetryEvents)は、環境ができたあとに 1 回通る。2 回目以降も例外にならず、同じ環境を返す。
+        // 診断イベントを止める呼び出し(DisableTelemetryEvents)は、呼ぶたびに通る。何度呼んでも例外にならず、同じ環境を返す。
         // 止まったかどうか(ETW に出ないこと)は、テストの中からは見えない。測り方と結果は ADR 0053。
         var first = Ohanami.Core.Embedding.OrtSessions.EnsureEnv();
         Assert.Same(first, Ohanami.Core.Embedding.OrtSessions.EnsureEnv());
