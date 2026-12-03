@@ -27,7 +27,16 @@ ORT の部分は、次のとおり。
 
 - ORT の環境とセッションは、`OrtSessions`(`src/Ohanami.Core/Embedding/OrtSessions.cs`)だけが作る。`EnsureEnv` が、環境を返すたびに `DisableTelemetryEvents` を呼ぶ。セッションのオプションを作る口(`NewOptions`)は、必ず `EnsureEnv` を通るので、セッションを作るたびに止め直す。ORT の 1.24.4 のソースでは、この呼びは内部の旗を false にするだけで、状態も費用も増えない。
 - 同梱の ORT のネイティブ DLL(`onnxruntime*.dll`。`DirectML.dll` があればそれも)が、ネットワークの DLL(winhttp・wininet・ws2_32・wsock32・urlmon・webio)を、静的なインポートにも、遅延読み込み(使うときに読む形)のインポートにも持たないことを、テストで見張る(`OrtTelemetryGuardTests`)。
-- ORT の環境・セッション・オプションを `OrtSessions` の外で作る式がないことも、同じテストが、製品のソースを読んで見張る。
+- ORT の環境・オプション・セッションを、止める呼びを通らずに作れる書き方がないことも、同じテストが、製品のソースを読んで見張る。ORT の名前空間を使ってよいファイルの一覧を決め、一覧にないファイルが使い始めたら落とす。`OrtSessions.cs` の外では、環境とオプションの型(`OrtEnv`・`SessionOptions`・`Ort*ProviderOptions`)と、セッションを作る書き方(型の名前を書かない `new(...)` と、`SessionOptions.Make…` のような静的な作り方を含む)を禁じる。
+- 止める呼びが例外になったときは、握りつぶさず、セッションの作成も例外で止まる。1.24.4 のソースでは、この呼びは旗を書くだけで、失敗の道は見えない。
+
+止められない 4 種(環境を作る瞬間に出る `ProcessInfo`・`RegisterEpLibraryStart`・`RegisterEpLibraryEnd`・`DriverInfo`)の中身は、全部 README に書く。測った範囲では、次のとおり(根拠の「何が出るか」の表)。
+
+- `ProcessInfo`: ORT の版、デバッガーが付いているか、公式ビルドか、フレームワークの名前、動いている Windows のサービスの名前(測ったときは空)。1.31.1 は、さらに CPU の名前、論理プロセッサの数、メモリの量(MB)が付く。1.24.4 には、この 3 つは無かった。
+- `DriverInfo`: PC にある表示アダプターの全部(単体 GPU と内蔵 GPU の両方)の名前と、ドライバの版。
+- `RegisterEpLibraryStart`・`RegisterEpLibraryEnd`: 実行プロバイダーのライブラリの名前。
+
+**調べた範囲**。調べた部品は ORT だけ。llama.cpp(`llama-server.exe`)、CUDA・cuDNN のランタイム、SkiaSharp、SQLite など、ほかの同梱の部品が診断の記録を出すかどうかは、調べていない(未確認)。調べたら、上の表に行を足す。
 
 ## 検討した案
 
@@ -41,13 +50,15 @@ ORT の部分は、次のとおり。
 
 ## 根拠
 
-測ったのは、手元の PC(Windows 11 Pro 10.0.26300。管理者ではなく、`Performance Log Users` のメンバー)で、ORT 1.31.1(CUDA 版のパッケージ)と ORT 1.24.4(DirectML 版のパッケージ)の `onnxruntime.dll`。入力は、手で作った、1 つの float を返すだけの合成のモデルで、CPU の実行(GPU は使わない)。子プロセスが、環境を作る → セッションを作る → 推論 3 回 → セッションの破棄、の順に動き、各段に印を付ける。その間、ORT の ETW のプロバイダー(GUID `{3A26B1FF-7484-7484-7484-15261F42614D}`。1.24.4 のソースの `telemetry.cc` にある)に、`logman` でユーザーモードのセッションを開いて、`tracerpt` で読んだ。手元のデータ(画像・DB)は使っていない。実際のモデル(SigLIP2)での出力は測っていない。
+測ったのは、手元の PC(Windows 11 Pro 10.0.26300。管理者ではなく、`Performance Log Users` のメンバー)で、ORT 1.31.1(CUDA 版のパッケージ。今の製品が同梱している版)と ORT 1.24.4(DirectML 版のパッケージ。今の製品は同梱していない。GPU の実行を DirectML に替える場合を見積もるために測った)の `onnxruntime.dll`。入力は、手で作った、1 つの float を返すだけの合成のモデルで、CPU の実行(GPU は使わない)。子プロセスが、環境を作る → セッションを作る → 推論 3 回 → セッションの破棄、の順に動き、各段に印を付ける。その間、ORT の ETW のプロバイダー(GUID `{3A26B1FF-7484-7484-7484-15261F42614D}`。1.24.4 のソースの `telemetry.cc` にある)に、`logman` でユーザーモードのセッションを開いて、`tracerpt` で読んだ。手元のデータ(画像・DB)は使っていない。測った PC のイベントの中身(CPU・GPU の名前など)は、この ADR に書かない。実際のモデル(SigLIP2)での出力は測っていない。測定の数字の元のファイルは公開していない。
 
 **何が出るか**(止めないとき)。1 回の実行で、1.24.4 は 20 件、1.31.1 は 21 件。
 
 | 段 | イベント | 中身(今回見えた範囲) |
 |---|---|---|
-| 環境を作る | ProcessInfo・RegisterEpLibraryStart・RegisterEpLibraryEnd・DriverInfo | ORT の版・実行プロバイダーの名前・GPU の名前とドライバの版 |
+| 環境を作る(止められない) | ProcessInfo | ORT の版・デバッガーが付いているか・公式ビルドか・フレームワークの名前・サービスの名前(空)。1.31.1 は CPU の名前・論理プロセッサの数・メモリの量(MB)も |
+| | RegisterEpLibraryStart・RegisterEpLibraryEnd | 実行プロバイダーのライブラリの名前 |
+| | DriverInfo | 表示アダプターの全部(単体と内蔵)の名前とドライバの版 |
 | セッションを作る | ModelLoadStart/End・SessionCreationStart/End・ProviderOptions・SessionCreation(1.31.1 は EpDeviceUsage も) | モデルのファイル名・グラフの名前・演算の定義の領域と版・プロバイダーのオプション |
 | 推論・破棄 | EvaluationStart/Stop・RuntimePerf(1.31.1 は EpDeviceUsage も) | 回数・時間 |
 
@@ -69,15 +80,16 @@ ORT の部分は、次のとおり。
 - 止め直しは効く。上の 2 つ目の行のとおり、ETW のセッションが始まったあとにもう一度呼ぶと、そのあとのセッションの作成と Run のイベントは 0 件だった。`DisableTelemetryEvents` は、旗を false にするだけの const のメソッドで(1.24.4 の `telemetry.cc` 238〜240 行)、何度呼んでも状態は増えない。製品は、セッションを作るたびに呼ぶ。
 - 止め直しで防げないのは、セッションを作ったあと、Run の途中で ETW のセッションが始まる場合。次にセッションを作るまで、その受け手には、Run と破棄のイベントが出る(上の 3 つ目の行)。
 
-**Windows の受け手**。測った PC では、`Diagtrack-Listener` という ETW のセッションが、上の GUID を、キーワード `0x800000000000`(KeywordsAny)、レベル 255 で、有効にしている(`logman query -ets` で確かめた)。このキーワードだけで受けると、上の表のうち出たのは EvaluationStart/Stop だけで(1 回の実行で 6 件)、環境を作った直後に止めると 0 件になった(1.24.4)。環境を作る瞬間の 4 種と、セッションの作成のイベントは、このキーワードでは受け取られなかった(キーワード `0x400000000000` で受けたときは出た)。`Diagtrack-Listener` が受けたイベントを Microsoft へ送るかどうかは、確かめていない(Windows の診断データの設定と、Microsoft 側の扱いによる)。
+**Windows の受け手**。`Diagtrack-Listener` は、Windows の診断データの収集(DiagTrack)の名前を持つ ETW のセッションで、Windows が作る(確かめたのは、測った PC でこの名前のセッションが動いていること。収集の仕組みとの関係は名前からの推定)。測った PC では、これが、上の GUID を、キーワード `0x800000000000`(KeywordsAny)、レベル 255 で、有効にしている(`logman query -ets` で確かめた)。このキーワードだけで受けると、上の表のうち出たのは EvaluationStart/Stop だけで(1 回の実行で 6 件)、環境を作った直後に止めると 0 件になった(1.24.4)。環境を作る瞬間の 4 種と、セッションの作成のイベントは、このキーワードでは受け取られなかった(キーワード `0x400000000000` で受けたときは出た)。`Diagtrack-Listener` が受けたイベントを Microsoft へ送るかどうかは、確かめていない(Windows の診断データの設定と、Microsoft 側の扱いによる)。
 
-**ネットワークの DLL を読むか**。同梱の ORT の DLL(1.31.1 の `onnxruntime.dll`・`onnxruntime_providers_shared.dll`・`onnxruntime_providers_cuda.dll`・`onnxruntime_providers_tensorrt.dll`、1.24.4 の `onnxruntime.dll`・`onnxruntime_providers_shared.dll`・`DirectML.dll`)の静的・遅延読み込みのインポート表を、PE ファイルを読んで調べた。ネットワークの DLL は 1 つも無かった。遅延読み込みは、1.31.1 の `onnxruntime.dll` が `shell32.dll`、1.24.4 の `onnxruntime.dll` が `d3d12.dll`・`directml.dll`・`dxgi.dll` だった。両方の `onnxruntime.dll` の中に、`wininet`・`winhttp`・`1ds` など、通信の部品の名前の文字列も無かった(実行中に `LoadLibrary` で読む DLL は、インポート表からは見えないため、文字列でも確かめた)。つまり、今の公式ビルドは、ETW の出力だけで、直接の通信はしていないように見える。ただし、`Privacy.md`(1.31.1)は「公式のリリースは 1DS で送る」と書いている(1.24.4 の `Privacy.md` には 1DS の記述が無い)。文書とバイナリが食い違っているので、版を上げたときに、バイナリを見張るテストを置く。
+**ネットワークの DLL を読むか**。製品が同梱する ORT の DLL(1.31.1 の `onnxruntime.dll`・`onnxruntime_providers_shared.dll`・`onnxruntime_providers_cuda.dll`・`onnxruntime_providers_tensorrt.dll`)と、測った DirectML 版(1.24.4 の `onnxruntime.dll`・`onnxruntime_providers_shared.dll`・`DirectML.dll`。今は同梱していない)の、静的・遅延読み込みのインポート表を、PE ファイルを読んで調べた。ネットワークの DLL は 1 つも無かった。遅延読み込みは、1.31.1 の `onnxruntime.dll` が `shell32.dll`、1.24.4 の `onnxruntime.dll` が `d3d12.dll`・`directml.dll`・`dxgi.dll` だった。両方の `onnxruntime.dll` の中に、`wininet`・`winhttp`・`1ds` など、通信の部品の名前の文字列も無かった(実行中に `LoadLibrary` で読む DLL は、インポート表からは見えないため、文字列でも確かめた)。つまり、今の公式ビルドは、ETW の出力だけで、直接の通信はしていないように見える。ただし、`Privacy.md`(1.31.1)は「公式のリリースは 1DS で送る」と書いている(1.24.4 の `Privacy.md` には 1DS の記述が無い)。文書とバイナリが食い違っているので、版を上げたときに、バイナリを見張るテストを置く。
 
 ## 結果
 
 - ORT の診断イベントは、環境を作った直後から止まり、セッションを作るたびに止め直す。作ったあとの Run の途中で始まった ETW のセッションには、次にセッションを作るまで、Run と破棄のイベントが出る。止められない所は、README の「約束」の節に書く。
 - 版を上げたり自前でビルドしたりして、同梱の DLL にネットワークの DLL のインポートが入ると、`OrtTelemetryGuardTests` が落ちる。
-- ORT の環境を、`EnsureEnv` を通さずに作る式を足すと、同じテストが落ちる。
+- ORT の環境・オプション・セッションを、`OrtSessions.cs` の外で作る書き方を足すと、同じテストが落ちる。ORT の名前空間を、一覧にないファイルが使い始めても落ちる。すり抜けやすい書き方(`new(...)`、`SessionOptions.Make…`)を含めて、例で確かめている。
+- 禁じた DLL を読み込む DLL が入ると落ちることを、実物の `winhttp.dll`(通信の DLL を静的に読む)と、手で組んだ小さな PE(静的・遅延読み込みの両方)で確かめている。インポート表の読み取りが読めない形(PE でない・表が終わらない・名前が終わらない・遅延読み込みの古い形式)は、空を返さず例外になる。
 - 止められない物が増えたとき(DirectML の DLL の ETW など)は、上の表に行を足し、根拠に測定を足して、README の同じ節に 1 文足す。
 
 ## 見直す合図

@@ -10,7 +10,7 @@ namespace Ohanami.Core.Tests;
 /// <summary>
 /// PE ファイル(DLL)が読み込む DLL の名前を、ファイルを読むだけで(読み込まず、動かさずに)取り出す。
 /// 静的なインポート表と、遅延読み込み(delay-load)のインポート表の両方を読む。名前は小文字にして返す。
-/// 読めない形(データのディレクトリがセクションの外を指す・名前が終わらない)は、黙って空を返さず例外にする。
+/// 読めない形(PE でない・データのディレクトリがセクションの外を指す・表や名前が終わらない・遅延読み込みの表が古い形式)は、黙って空を返さず例外にする。
 /// 見えない範囲: 実行中に <c>LoadLibrary("名前")</c> で読む DLL(文字列の中にしか名前が無い)。
 /// </summary>
 internal static class PeImports
@@ -33,6 +33,7 @@ internal static class PeImports
             // IMAGE_IMPORT_DESCRIPTOR(20 バイト)。Name は 12 バイト目。名前の RVA が 0 の項目で終わる
             for (int p = importAt; ; p += 20)
             {
+                if (p + 20 > image.Length) throw new InvalidDataException($"インポート表が終わらないまま、ファイルの終わりに来た: {path}");
                 int nameRva = BitConverter.ToInt32(image, p + 12);
                 if (nameRva == 0) break;
                 statics.Add(AsciiAt(image, FileOffset(pe, nameRva, path), path));
@@ -46,6 +47,7 @@ internal static class PeImports
             // IMAGE_DELAYLOAD_DESCRIPTOR(32 バイト)。DllNameRVA は 4 バイト目。Attributes の下位ビットが 1(RVA 形式)の項目だけを想定する
             for (int p = delayAt; ; p += 32)
             {
+                if (p + 32 > image.Length) throw new InvalidDataException($"遅延読み込みの表が終わらないまま、ファイルの終わりに来た: {path}");
                 int attributes = BitConverter.ToInt32(image, p);
                 int nameRva = BitConverter.ToInt32(image, p + 4);
                 if (nameRva == 0) break;
