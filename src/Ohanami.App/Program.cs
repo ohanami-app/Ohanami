@@ -1,12 +1,13 @@
 using System;
 using System.Windows;
 using Ohanami.Core;
+using Ohanami.Core.Native;
 
 namespace Ohanami.App;
 
 /// <summary>
 /// 起動とコンポジションルート。DI コンテナも App.xaml も使わず、Core と画面のつなぎはここと <see cref="MainWindow"/> に明示的に書く。
-/// 順序: 場所を決める(<see cref="AppPaths"/>)→ 単一インスタンスの確認(<see cref="SingleInstance"/>。2 つ目は既存のウィンドウを前に出して終わる)
+/// 順序: Windows のエラー報告を止める(<see cref="WindowsErrorReporting"/>。子プロセスが引き継ぐので、何かを起動するより前)→ 場所を決める(<see cref="AppPaths"/>)→ 単一インスタンスの確認(<see cref="SingleInstance"/>。2 つ目は既存のウィンドウを前に出して終わる)
 /// → ログ(<see cref="FileCoreLog"/>)→ ウィンドウ(開いたときに <see cref="OhanamiCore.OpenAsync(CoreOptions, System.Threading.CancellationToken)"/>)。
 /// </summary>
 public static class Program
@@ -14,6 +15,9 @@ public static class Program
     [STAThread]
     public static int Main()
     {
+        // 最初の 1 回。戻さない。このプロセスと、これから起動する子(llama-server)が、落ちても Windows のエラー報告に載らない(ADR 0053)。止められなければ、例外で落ちる
+        (uint errorModeBefore, uint errorModeAfter) = WindowsErrorReporting.Disable();
+
         AppPaths paths = AppPaths.ResolveDefault(OhanamiCore.ModelDirectoryName);
 
         using SingleInstance instance = SingleInstance.Acquire(paths.DataDirectory);
@@ -21,6 +25,7 @@ public static class Program
 
         var log = new FileCoreLog(paths.LogDirectory);
         log.Info($"起動: {CoreInfo.Name} / データ {paths.DataDirectory} / モデル {paths.ModelDirectory} / ネイティブ {AppContext.BaseDirectory}");
+        log.Info($"Windows のエラー報告を止めた(エラーモード {WindowsErrorReporting.Text(errorModeBefore)} → {WindowsErrorReporting.Text(errorModeAfter)}。子プロセスが引き継ぐ。落ちた子の記録は、このログに残す)");
         log.Info($"VLM: llama-server {paths.LlamaServerPath} / モデル {paths.VlmModelDirectory}(検証と起動は、VLM のジョブを始めたときに行う)");
 
         // 関門の画面(最初の窓)を閉じても終了しない。メインの窓を開く前に、OnMainWindowClose に替える

@@ -240,7 +240,11 @@ public sealed class VlmRunnerTests
         Assert.Equal(1, fx.Count("SELECT count(*) FROM runs"));      // runs の行は 1 つのまま
         Assert.Equal(2, fx.Count("SELECT count(*) FROM captions"));
         Assert.Contains(fx.Log.Messages, m => m.Contains("kill して起動し直す", StringComparison.Ordinal));
-        _ = hashes;
+        // 落ちた子は、アプリのログに 1 件残る(Windows のエラー報告を止めているので、ここにしか残らない): 何件目の要求か・画像のハッシュ・標準エラーの末尾
+        string report = Assert.Single(fx.Log.Messages, m => m.StartsWith("WARN 子プロセスが異常に終了した: ", StringComparison.Ordinal));
+        Assert.Contains(" | 終了コード 0x00000009 | 段: 1 件目の要求の途中 | 処理中の画像: ", report, StringComparison.Ordinal);
+        Assert.Contains(hashes, h => report.Contains("処理中の画像: " + h + "\n", StringComparison.Ordinal));
+        Assert.Contains("fake crash during request (once)", report, StringComparison.Ordinal);
     }
 
     [Fact]

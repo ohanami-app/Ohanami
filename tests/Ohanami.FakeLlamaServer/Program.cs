@@ -25,6 +25,8 @@ namespace Ohanami.FakeLlamaServer;
 /// <item><c>FAKE_LLAMA_FAIL_ALWAYS=1</c>: 起動のたびに即座に終了コード 1 で終わる。</item>
 /// <item><c>FAKE_LLAMA_VERSION_HANG_MS</c>: <c>--version</c> がこの時間止まってから答える(タイムアウトの確認)。</item>
 /// <item><c>FAKE_LLAMA_PRINT_LINES=N</c>: 起動時に標準出力と標準エラーへ N 行ずつ出す。</item>
+/// <item><c>FAKE_LLAMA_PRINT_ERRORMODE=1</c>: 起動時に、引き継いだ自分のエラーモードを標準出力へ <c>errormode 0x00000003</c> の形で出す(自分では変えない。Windows のエラー報告を止めた親から、起動のしかたが同じ子が値を引き継ぐことの確認)。</item>
+/// <item><c>FAKE_LLAMA_STDERR_LINES=N</c>: 起動時に標準エラーだけへ、<c>fake-stderr-1</c>…の行を N 行出す(標準エラーの末尾の記録の確認)。</item>
 /// <item><c>FAKE_LLAMA_GRANDCHILD=1</c>: 起動時に、出力のパイプを引き継いだ眠る孫(<c>--sleep</c>)を作り、<c>grandchild pid N</c> を標準出力に出す(親が終わっても、読む側は EOF を受け取れない)。</item>
 /// <item><c>FAKE_LLAMA_VERSION_LINE</c>: <c>--version</c> が標準エラーに出す行(既定は本物の形)。<c>FAKE_LLAMA_VERSION_EXIT</c>: その終了コード。</item>
 /// </list>
@@ -52,6 +54,9 @@ internal static class Program
 
         return Serve(args);
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern uint GetErrorMode();
 
     private static string? Env(string name) => Environment.GetEnvironmentVariable(name);
 
@@ -182,6 +187,9 @@ internal static class Program
             Console.Out.WriteLine("fake-out-" + i.ToString(CultureInfo.InvariantCulture));
             Console.Error.WriteLine("fake-err-" + i.ToString(CultureInfo.InvariantCulture));
         }
+        for (int i = 1, n = EnvInt("FAKE_LLAMA_STDERR_LINES", 0); i <= n; i++) Console.Error.WriteLine("fake-stderr-" + i.ToString(CultureInfo.InvariantCulture));
+        if (Env("FAKE_LLAMA_PRINT_ERRORMODE") == "1")
+            Console.Out.WriteLine("errormode 0x" + GetErrorMode().ToString("X8", CultureInfo.InvariantCulture));
         Console.Out.WriteLine("pid " + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         Console.Out.WriteLine("args: " + string.Join(' ', args));
         if (Env("FAKE_LLAMA_GRANDCHILD") == "1")
