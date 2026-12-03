@@ -145,12 +145,45 @@ internal static class OrtSessions
         }
     }
 
-    private static SessionOptions NewOptions(int threads) => new()
+    private static SessionOptions NewOptions(int threads)
     {
-        IntraOpNumThreads = threads,
-        InterOpNumThreads = 1,
-        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-    };
+        EnsureEnv();
+        return new()
+        {
+            IntraOpNumThreads = threads,
+            InterOpNumThreads = 1,
+            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+        };
+    }
+
+    private static readonly object EnvGate = new();
+    private static bool _telemetryDisabled;
+
+    /// <summary>
+    /// ORT の環境(プロセスに 1 つ)を返す。初めて返すときに、ORT の診断イベント(ETW)を止める(<see cref="OrtEnv.DisableTelemetryEvents"/>。ADR 0053)。
+    /// ORT の環境とセッションは、必ずここを通して作る(<c>OrtEnv.Instance()</c> を直接呼ばない。見張りのテストがある)。
+    /// <list type="bullet">
+    /// <item>止める API は、環境ができてから呼ぶ作りで、環境を作る前には呼べない。だから、環境を作る瞬間に出るイベント
+    ///   (ProcessInfo・RegisterEpLibraryStart/End・DriverInfo。GPU の名前とドライバの版を含む)は止められない。止まるのは、そのあとのイベント(セッションの作成・推論・破棄)から。
+    ///   環境を作った直後に呼ぶのは、これより早くは呼べないため。</item>
+    /// <item>止めた状態は、ETW のセッションがこのプロセスの途中から始まると、ORT 自身が元に戻す(有効化の通知が、内部の旗を上書きする)。
+    ///   防げるのは、プロセスを始めたときにいる受け手と、始まっていない受け手に出るイベントまで。</item>
+    /// <item>環境を作れずに例外になったときは、旗を立てない(次の呼び出しで、環境の作成からやり直す)。</item>
+    /// </list>
+    /// </summary>
+    internal static OrtEnv EnsureEnv()
+    {
+        OrtEnv env = OrtEnv.Instance();
+        lock (EnvGate)
+        {
+            if (!_telemetryDisabled)
+            {
+                env.DisableTelemetryEvents();
+                _telemetryDisabled = true;
+            }
+        }
+        return env;
+    }
 
     public static void VerifyImageSession(InferenceSession s) => Verify(s, "image", typeof(float), [1, 3, ImageSize, ImageSize]);
 
