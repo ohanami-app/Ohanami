@@ -179,7 +179,7 @@ internal sealed class CudaImageSessionFactory : IImageSessionFactory
 
             // 5. 自己検査: ロードされた cu* / nv* / onnxruntime* の DLL がアプリのディレクトリから読まれていること
             SelfCheckReport report = NativeSelfCheck.Evaluate(
-                OrtEnv.Instance().GetVersionString(), NativeRuntime.CaptureLoadedModules(), _nativeDirectory, Environment.SystemDirectory);
+                OrtSessions.EnsureEnv().GetVersionString(), NativeRuntime.CaptureLoadedModules(), _nativeDirectory, Environment.SystemDirectory);
             if (!report.Passed)
             {
                 throw new NativeRuntimeException("GPU の自己検査に失敗した: " + string.Join(" / ", report.Violations));

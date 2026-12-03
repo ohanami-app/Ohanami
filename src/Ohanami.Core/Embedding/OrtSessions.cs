@@ -145,12 +145,36 @@ internal static class OrtSessions
         }
     }
 
-    private static SessionOptions NewOptions(int threads) => new()
+    private static SessionOptions NewOptions(int threads)
     {
-        IntraOpNumThreads = threads,
-        InterOpNumThreads = 1,
-        GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-    };
+        EnsureEnv();
+        return new()
+        {
+            IntraOpNumThreads = threads,
+            InterOpNumThreads = 1,
+            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+        };
+    }
+
+    /// <summary>
+    /// ORT の環境(プロセスに 1 つ)を返し、返すたびに ORT の診断イベント(ETW)を止める(<see cref="OrtEnv.DisableTelemetryEvents"/>。ADR 0053)。
+    /// ORT の環境とセッションは、必ずここを通して作る(<c>OrtEnv.Instance()</c> を直接呼ばない。見張りのテストがある)。
+    /// <list type="bullet">
+    /// <item>止める API は、環境ができてから呼ぶ作りで、環境を作る前には呼べない。だから、環境を作る瞬間に出るイベントは止められない。止まるのは、そのあとのイベント(セッションの作成・推論・破棄)から。
+    ///   止められないのは ProcessInfo(ORT の版・デバッガーの有無・公式ビルドか・サービスの名前。1.31.1 は CPU の名前・論理プロセッサの数・メモリの量も)、
+    ///   RegisterEpLibraryStart/End(実行プロバイダーのライブラリの名前)、DriverInfo(表示アダプターの全部、単体と内蔵の名前とドライバの版)。README にも同じ内容を書く。</item>
+    /// <item>止めた状態は、ETW のセッションがこのプロセスの途中から始まると、ORT 自身が元に戻す(有効化の通知が、内部の旗を上書きする)。
+    ///   そのため 1 回だけでなく、セッションを作るたびに呼び直す。呼びは内部の旗(bool)を false にするだけで、状態も費用も増えない。
+    ///   呼び直しで止まるのは、そのあとに作るセッション。作ったあとの Run の途中で始まった ETW のセッションには、次にここを通るまで、イベントが出る。</item>
+    /// <item>この呼びが例外になったときは、握りつぶさず、セッションの作成も例外で止まる(診断を止められないまま進めない)。</item>
+    /// </list>
+    /// </summary>
+    internal static OrtEnv EnsureEnv()
+    {
+        OrtEnv env = OrtEnv.Instance();
+        env.DisableTelemetryEvents();
+        return env;
+    }
 
     public static void VerifyImageSession(InferenceSession s) => Verify(s, "image", typeof(float), [1, 3, ImageSize, ImageSize]);
 
