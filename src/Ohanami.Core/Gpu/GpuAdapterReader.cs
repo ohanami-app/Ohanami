@@ -262,7 +262,7 @@ internal static class DxCoreReader
                 ComCall.ThrowIfFailed(getProperty(a, DriverDescription, size, buffer), "IDXCoreAdapter::GetProperty(名前)");
                 // 大きさで切る(ドライバーが終端を付けなくても、バッファーの外を読まない)。先頭の NUL までを名前にする
                 string raw = size == 0 ? "" : Marshal.PtrToStringAnsi(buffer, (int)size);
-                int nul = raw.IndexOf(' ', StringComparison.Ordinal);
+                int nul = raw.IndexOf('\0', StringComparison.Ordinal);
                 name = nul >= 0 ? raw[..nul] : raw;
             }
             finally { Marshal.FreeHGlobal(buffer); }

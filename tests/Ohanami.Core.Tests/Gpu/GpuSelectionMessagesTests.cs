@@ -42,6 +42,9 @@ public sealed class GpuSelectionMessagesTests
         Assert.Equal(
             "テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Alpha GPU: 専用メモリ 6029 MiB。下限 7168 MiB)",
             GpuSelectionMessages.BelowMinimumVram("Alpha GPU", 6029UL * 1048576UL, GpuSelector.MinimumDedicatedBytes));
+        Assert.Equal(   // 名前が空でも、「(: 」にならない
+            "テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (専用メモリ 6029 MiB。下限 7168 MiB)",
+            GpuSelectionMessages.BelowMinimumVram("", 6029UL * 1048576UL, GpuSelector.MinimumDedicatedBytes));
     }
 
     [Fact]
@@ -58,6 +61,8 @@ public sealed class GpuSelectionMessagesTests
     [Theory]
     [InlineData("AMD Radeon(TM) Graphics", "AMD Radeon Graphics")]
     [InlineData("Intel(R) Arc(TM) A770 Graphics", "Intel Arc A770 Graphics")]
+    [InlineData("AMD Radeon(TM)Graphics", "AMD Radeon Graphics")]   // 印の後ろに空白が無くても、語がつながらない
+    [InlineData("Intel(R)Arc(TM)A770", "Intel Arc A770")]
     [InlineData("Example (Pro) GPU", "Example [Pro] GPU")]
     [InlineData("  Spaced   Name  ", "Spaced Name")]
     [InlineData("Alpha GPU", "Alpha GPU")]
