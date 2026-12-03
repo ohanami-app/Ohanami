@@ -190,6 +190,41 @@ public sealed class GpuSelectionRuleTests
     }
 
     [Fact]
+    public void An_integrated_gpu_with_unanswered_dedicated_memory_does_not_matter()
+    {
+        // 内蔵の GPU は、規則の 2 で外れる。専用メモリを答えるかどうかは見ない
+        var r = Select([Core(0, "Small GPU", 101, true, true, null, ["専用メモリ"]), Core(1, "Big GPU", 100, true, false, 8017)]);
+        Assert.True(r.Succeeded);
+        Assert.Equal("Big GPU", r.Gpu!.Name);
+    }
+
+    [Fact]
+    public void Of_two_equal_sized_gpus_the_one_found_in_dxgi_wins_even_with_a_larger_dxcore_index()
+    {
+        // DXGI に無い方(LUID 999)は、番号を持たないので、同じ大きさなら後ろに回る
+        var r = Select([Core(0, "Ghost GPU", 999, true, false, 8017), Core(1, "Big GPU", 100, true, false, 8017)]);
+        Assert.True(r.Succeeded);
+        Assert.Equal("Big GPU", r.Gpu!.Name);
+    }
+
+    [Fact]
+    public void A_larger_gpu_missing_from_dxgi_is_chosen_and_stops_with_NotFoundInGraphicsList()
+    {
+        // 大きさが先。DXGI に無い方が大きいなら、それを取って、番号が決められずに止める(小さい方に、黙って替えない)
+        var r = Select([Core(0, "Ghost GPU", 999, true, false, 16000), Core(1, "Big GPU", 100, true, false, 8017)]);
+        Assert.Equal(GpuSelectionFailure.NotFoundInGraphicsList, r.Failure);
+    }
+
+    [Fact]
+    public void One_byte_below_the_line_stops()
+    {
+        var below = new DxCoreAdapter(0, "Big GPU", 100, true, false, false, Min - 1, 0, 0x0020_0000_0010_0001UL, []);
+        var at = new DxCoreAdapter(0, "Big GPU", 100, true, false, false, Min, 0, 0x0020_0000_0010_0001UL, []);
+        Assert.Equal(GpuSelectionFailure.BelowMinimumVram, Select([below]).Failure);
+        Assert.True(Select([at]).Succeeded);
+    }
+
+    [Fact]
     public void An_unanswered_dedicated_memory_stops_instead_of_reading_it_as_zero()
     {
         var r = Select([Core(0, "Big GPU", 100, true, false, null, ["専用メモリ"])]);

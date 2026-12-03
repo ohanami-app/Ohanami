@@ -157,7 +157,7 @@ internal static class GpuDeviceLookup
         // LUID は、同じ起動のあいだ変わらないが、ドライバーの入れ直しなどで付け替わることがある。別の GPU を指していたら、黙って使わずに止める
         if (!string.Equals(byLuid.Name.Trim(), wanted.Name.Trim(), StringComparison.OrdinalIgnoreCase))
             return new GpuDeviceResolution(-1, GpuSelectionMessages.NotFoundInGraphicsList(wanted.Name,
-                $"LUID {wanted.LuidText} の GPU の名前が違いました。今は「{byLuid.Name.Trim()}」です"));
+                $"LUID {wanted.LuidText} の GPU の名前が違いました。今は「{GpuSelectionMessages.ScreenName(byLuid.Name)}」です"));
         return new GpuDeviceResolution(byLuid.Index, "");
     }
 }

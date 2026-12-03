@@ -31,21 +31,29 @@ public static class GpuSelector
     /// <summary>VRAM の線を使わずに選ぶ(特徴ベクトルを作る段の呼び出し用)。実体でない・内蔵だけの GPU は、これでも止まる。</summary>
     public const ulong NoMinimum = 0;
 
-    /// <summary>GPU の一覧を読み、規則で 1 つ選ぶ。読めなかった・選べなかったときも例外にせず、理由と画面に出す文を返す。</summary>
-    public static GpuSelection Select(ulong minimumDedicatedBytes = MinimumDedicatedBytes) => Inspect(minimumDedicatedBytes).Selection;
+    /// <summary>
+    /// GPU の一覧を読み、規則で 1 つ選ぶ。読めなかった・選べなかったときも例外にせず、理由と画面に出す文を返す。
+    /// 線は必ず渡す(段ごとに <see cref="MinimumDedicatedBytes"/> か <see cref="NoMinimum"/>)。既定を持たせると、特徴ベクトルを作る段が
+    /// 書き忘れたときに、6GB 級の GPU まで止まる。
+    /// </summary>
+    public static GpuSelection Select(ulong minimumDedicatedBytes) => Inspect(minimumDedicatedBytes).Selection;
 
     /// <summary>
     /// 選ぶのと、ログ用のアダプターの一覧を、1 回の読みで作る(ジョブの頭に、1 回呼ぶ想定)。
     /// 一覧は、読めなかったときも、その旨の 1 行を返す(例外にしない)。
     /// </summary>
-    public static GpuInspection Inspect(ulong minimumDedicatedBytes = MinimumDedicatedBytes)
+    public static GpuInspection Inspect(ulong minimumDedicatedBytes) =>
+        Inspect(minimumDedicatedBytes, () => DxCoreReader.List(DxCoreReader.AttributeD3D12Graphics), DxgiReader.List);
+
+    /// <summary>読む関数を差し替えられる入口(テストが、失敗を注入する)。</summary>
+    internal static GpuInspection Inspect(ulong minimumDedicatedBytes, Func<List<DxCoreAdapter>> readDxCore, Func<List<DxgiAdapter>> readDxgi)
     {
         List<DxCoreAdapter> dxcore;
         List<DxgiAdapter> dxgi;
         try
         {
-            dxcore = DxCoreReader.List(DxCoreReader.AttributeD3D12Graphics);
-            dxgi = DxgiReader.List();
+            dxcore = readDxCore();
+            dxgi = readDxgi();
         }
         catch (GpuEnumerationException e)
         {
@@ -64,12 +72,15 @@ public static class GpuSelector
     /// 別のプロセスが選んだ GPU(<see cref="GpuIdentity"/>)の DirectML の device_id を、このプロセスの DXGI の一覧から引く。
     /// LUID が一覧に無い・名前が違うときは、別の GPU を黙って使わずに、失敗を返す。
     /// </summary>
-    public static GpuDeviceResolution ResolveDeviceId(GpuIdentity wanted)
+    public static GpuDeviceResolution ResolveDeviceId(GpuIdentity wanted) => ResolveDeviceId(wanted, DxgiReader.List);
+
+    /// <summary>読む関数を差し替えられる入口(テストが、失敗を注入する)。</summary>
+    internal static GpuDeviceResolution ResolveDeviceId(GpuIdentity wanted, Func<List<DxgiAdapter>> readDxgi)
     {
         ArgumentNullException.ThrowIfNull(wanted);
         try
         {
-            return GpuDeviceLookup.Resolve(wanted, DxgiReader.List());
+            return GpuDeviceLookup.Resolve(wanted, readDxgi());
         }
         catch (GpuEnumerationException e)
         {

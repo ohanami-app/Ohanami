@@ -10,8 +10,9 @@ namespace Ohanami.Core.Gpu;
 // COM のオブジェクトは「先頭の 8 バイトが vtable へのポインタ」で、vtable の n 番目のポインタが n 番目のメソッド。
 // 番号は、Windows SDK 10.0.26100.0 の dxgi.h と dxcore_interface.h の宣言の順(IUnknown の 3 つ(0〜2)のあとから、`virtual` の順に数える。
 // テンプレートのオーバーロード(`template<class T> GetProperty` など)は vtable に入らないので数えない)。
-// 手で数えた番号が 1 つ違うと、別のメソッドを呼び、黙って変な値を返すか落ちる。読んだ値が WMI の値とも、別の道具(worker-1 の列挙)の値とも合うことを、
-// この PC の実物で確かめてある(Windows のテスト GpuAdapterReaderTests も、読んだ値の矛盾を見張る)。
+// 手で数えた番号が 1 つ違うと、別のメソッドを呼び、黙って変な値を返すか落ちる。読んだ値が WMI の値と合うことを、この PC の実物で確かめてある
+// (Windows のテスト GpuAdapterReaderTests も、読んだ値の矛盾を見張る)。失敗の道(DLL が無い・COM の呼びが失敗する)は、本物と同じ番号に関数を置いた
+// 偽の COM のオブジェクトで、読む処理そのものを動かして試す(FakeCom)。そのため、工場を作る関数は、引数で差し替えられる。
 // ======================================================================================================
 
 /// <summary>DXGI が返す、1 つのアダプター。<see cref="Index"/> は EnumAdapters1 の番号で、ORT の DirectML EP の device_id と同じ。</summary>
@@ -46,6 +47,9 @@ internal sealed class GpuEnumerationException : Exception
     public int? FailedHresult { get; }
 }
 
+/// <summary>COM の工場を作る関数(<c>CreateDXGIFactory1</c>・<c>DXCoreCreateAdapterFactory</c> と同じ形)。テストが、偽の工場に差し替える。</summary>
+internal delegate int CreateFactoryFn(ref Guid riid, out IntPtr factory);
+
 internal static class ComCall
 {
     /// <summary>obj の vtable の slot 番目のメソッドを、デリゲートにして返す。</summary>
@@ -57,7 +61,7 @@ internal static class ComCall
     }
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate uint ReleaseFn(IntPtr self);
+    internal delegate uint ReleaseFn(IntPtr self);
 
     /// <summary>IUnknown::Release(2 番)。取得 1 つにつき 1 回、finally で呼ぶ。</summary>
     public static void Release(IntPtr obj)
@@ -69,6 +73,17 @@ internal static class ComCall
     {
         if (hr < 0) throw new GpuEnumerationException(what, hr);
     }
+
+    /// <summary>
+    /// 0 で埋めた、アンマネージドのバッファー。AllocHGlobal は 0 で埋めない。ドライバーが書かなかった部分(文字列の終端など)を、
+    /// 残りの値として読まないようにする。
+    /// </summary>
+    public static IntPtr AllocZeroed(int size)
+    {
+        IntPtr p = Marshal.AllocHGlobal(Math.Max(size, 1));
+        Marshal.Copy(new byte[Math.Max(size, 1)], 0, p, Math.Max(size, 1));
+        return p;
+    }
 }
 
 /// <summary>DXGI(EnumAdapters1)の一覧。DirectML の device_id は、この一覧の番号。</summary>
@@ -77,15 +92,16 @@ internal static class DxgiReader
     [DllImport("dxgi.dll", ExactSpelling = true)]
     private static extern int CreateDXGIFactory1(ref Guid riid, out IntPtr factory);
 
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int EnumAdapters1Fn(IntPtr self, uint index, out IntPtr adapter);   // IDXGIFactory1 の 12 番(IUnknown 3 + IDXGIObject 4 + IDXGIFactory 5 のあと)
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int GetDesc1Fn(IntPtr self, out Desc1 desc);                      // IDXGIAdapter1 の 10 番(IUnknown 3 + IDXGIObject 4 + IDXGIAdapter 3 のあと)
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate int EnumAdapters1Fn(IntPtr self, uint index, out IntPtr adapter);   // IDXGIFactory1 の 12 番(IUnknown 3 + IDXGIObject 4 + IDXGIFactory 5 のあと)
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate int GetDesc1Fn(IntPtr self, out Desc1 desc);                      // IDXGIAdapter1 の 10 番(IUnknown 3 + IDXGIObject 4 + IDXGIAdapter 3 のあと)
 
+    private const int DxgiErrorNotFound = unchecked((int)0x887A0002);   // DXGI_ERROR_NOT_FOUND
     private const int EnumAdapters1Slot = 12;
     private const int GetDesc1Slot = 10;
 
     // DXGI_ADAPTER_DESC1(dxgi.h)。SIZE_T は x64 で 8 バイト(x86 では合わない。製品は x64 だけ)。
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct Desc1
+    internal struct Desc1
     {
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
         public uint VendorId, DeviceId, SubSysId, Revision;
@@ -96,12 +112,17 @@ internal static class DxgiReader
 
     public static long MakeLuid(int high, uint low) => ((long)high << 32) | low;
 
-    public static List<DxgiAdapter> List()
+    /// <summary>DXGI の DLL が返す、IDXGIFactory1 の工場(本物)。</summary>
+    internal static readonly CreateFactoryFn RealFactory = CreateDXGIFactory1;
+
+    public static List<DxgiAdapter> List() => List(RealFactory);
+
+    public static List<DxgiAdapter> List(CreateFactoryFn createFactory)
     {
         var iid = new Guid("770aae78-f26f-4dba-a829-253c83d1b387");   // IDXGIFactory1
         int hr;
         IntPtr factory;
-        try { hr = CreateDXGIFactory1(ref iid, out factory); }
+        try { hr = createFactory(ref iid, out factory); }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
         {
             throw new GpuEnumerationException("CreateDXGIFactory1", e.Message, e);
@@ -113,7 +134,11 @@ internal static class DxgiReader
             var result = new List<DxgiAdapter>();
             for (uint i = 0; ; i++)
             {
-                if (enumAdapters(factory, i, out IntPtr adapter) != 0) break;   // DXGI_ERROR_NOT_FOUND で終わり
+                int enumHr = enumAdapters(factory, i, out IntPtr adapter);
+                // 一覧の終わりは DXGI_ERROR_NOT_FOUND だけ。ほかの失敗(DXGI_ERROR_DEVICE_REMOVED など)や、S_FALSE(正の値)を「終わり」と読むと、
+                // 一覧が途中で欠け、別の GPU を選ぶか、原因の分からない止まり方をする。HRESULT を付けて失敗にする
+                if (enumHr == DxgiErrorNotFound) break;
+                if (enumHr != 0) throw new GpuEnumerationException("IDXGIFactory1::EnumAdapters1", enumHr);
                 try
                 {
                     ComCall.ThrowIfFailed(ComCall.Method<GetDesc1Fn>(adapter, GetDesc1Slot)(adapter, out Desc1 d), "IDXGIAdapter1::GetDesc1");
@@ -134,14 +159,14 @@ internal static class DxCoreReader
     private static extern int DXCoreCreateAdapterFactory(ref Guid riid, out IntPtr factory);
 
     // IDXCoreAdapterFactory: CreateAdapterList = 3(IUnknown の 3 つのあとの、最初の `virtual`)
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CreateAdapterListFn(IntPtr self, uint numAttributes, ref Guid filter, ref Guid riid, out IntPtr list);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate int CreateAdapterListFn(IntPtr self, uint numAttributes, ref Guid filter, ref Guid riid, out IntPtr list);
     // IDXCoreAdapterList: GetAdapter = 3、GetAdapterCount = 4
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int GetAdapterFn(IntPtr self, uint index, ref Guid riid, out IntPtr adapter);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate uint GetAdapterCountFn(IntPtr self);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate int GetAdapterFn(IntPtr self, uint index, ref Guid riid, out IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate uint GetAdapterCountFn(IntPtr self);
     // IDXCoreAdapter: IsValid = 3、IsAttributeSupported = 4、IsPropertySupported = 5、GetProperty = 6、GetPropertySize = 7。bool は C++ の bool(1 バイト)。
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate byte IsPropertySupportedFn(IntPtr self, uint property);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int GetPropertyFn(IntPtr self, uint property, nuint bufferSize, IntPtr data);
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int GetPropertySizeFn(IntPtr self, uint property, out nuint size);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate byte IsPropertySupportedFn(IntPtr self, uint property);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate int GetPropertyFn(IntPtr self, uint property, nuint bufferSize, IntPtr data);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] internal delegate int GetPropertySizeFn(IntPtr self, uint property, out nuint size);
 
     private const int CreateAdapterListSlot = 3;
     private const int GetAdapterSlot = 3;
@@ -163,12 +188,17 @@ internal static class DxCoreReader
     /// <summary>D3D12 のグラフィックスに使えるアダプターの一覧(DirectML が使えるのは、これ)。</summary>
     public static readonly Guid AttributeD3D12Graphics = new("0c9ece4d-2f6e-4f01-8c96-e89e331b47b1");
 
-    public static List<DxCoreAdapter> List(Guid attribute)
+    /// <summary>DXCore の DLL が返す、IDXCoreAdapterFactory の工場(本物)。</summary>
+    internal static readonly CreateFactoryFn RealFactory = DXCoreCreateAdapterFactory;
+
+    public static List<DxCoreAdapter> List(Guid attribute) => List(attribute, RealFactory);
+
+    public static List<DxCoreAdapter> List(Guid attribute, CreateFactoryFn createFactory)
     {
         Guid iidFactory = IidFactory;
         int hr;
         IntPtr factory;
-        try { hr = DXCoreCreateAdapterFactory(ref iidFactory, out factory); }
+        try { hr = createFactory(ref iidFactory, out factory); }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
         {
             throw new GpuEnumerationException("DXCoreCreateAdapterFactory", e.Message, e);
@@ -213,7 +243,7 @@ internal static class DxCoreReader
                 return null;
             }
             int size = Marshal.SizeOf<T>();
-            IntPtr buffer = Marshal.AllocHGlobal(size);
+            IntPtr buffer = ComCall.AllocZeroed(size);
             try
             {
                 ComCall.ThrowIfFailed(getProperty(a, property, (nuint)size, buffer), $"IDXCoreAdapter::GetProperty({label})");
@@ -226,11 +256,14 @@ internal static class DxCoreReader
         if (supported(a, DriverDescription) != 0)
         {
             ComCall.ThrowIfFailed(getSize(a, DriverDescription, out nuint size), "IDXCoreAdapter::GetPropertySize(名前)");
-            IntPtr buffer = Marshal.AllocHGlobal((int)size);
+            IntPtr buffer = ComCall.AllocZeroed((int)size);
             try
             {
                 ComCall.ThrowIfFailed(getProperty(a, DriverDescription, size, buffer), "IDXCoreAdapter::GetProperty(名前)");
-                name = Marshal.PtrToStringAnsi(buffer) ?? "";
+                // 大きさで切る(ドライバーが終端を付けなくても、バッファーの外を読まない)。先頭の NUL までを名前にする
+                string raw = size == 0 ? "" : Marshal.PtrToStringAnsi(buffer, (int)size);
+                int nul = raw.IndexOf(' ', StringComparison.Ordinal);
+                name = nul >= 0 ? raw[..nul] : raw;
             }
             finally { Marshal.FreeHGlobal(buffer); }
         }

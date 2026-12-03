@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Ohanami.Core.Gpu;
 using Xunit;
@@ -15,8 +16,17 @@ public sealed class GpuSelectionMessagesTests
         GpuSelectionMessages.BelowMinimumVram("Alpha GPU", 6029UL * 1048576UL, GpuSelector.MinimumDedicatedBytes),
         GpuSelectionMessages.PropertyUnanswered("Alpha GPU", "内蔵か"),
         GpuSelectionMessages.PropertyUnanswered("", "専用メモリ"),
+
         GpuSelectionMessages.NotFoundInGraphicsList("Alpha GPU", "LUID 00000000-00010C90 が、Windows のグラフィックスの一覧に見つかりませんでした"),
         GpuSelectionMessages.EnumerationFailed("CreateDXGIFactory1 が失敗しました。HRESULT 0x887A0004"),
+    ];
+
+    /// <summary>括弧を含む名前(実際の GPU の名前にある形)。会社名が入るので、会社名の見張りには使わない。</summary>
+    private static readonly string[] WithParenthesizedNames =
+    [
+        GpuSelectionMessages.BelowMinimumVram("AMD Radeon(TM) Graphics", 485UL * 1048576UL, GpuSelector.MinimumDedicatedBytes),
+        GpuSelectionMessages.PropertyUnanswered("Intel(R) Arc(TM) A770 Graphics", "内蔵か"),
+        GpuSelectionMessages.NotFoundInGraphicsList("Example (Pro) GPU", "LUID 00000000-00010C90 の GPU の名前が違いました。今は「" + GpuSelectionMessages.ScreenName("Other(R) GPU(TM)") + "」です"),
     ];
 
     [Fact]
@@ -30,7 +40,7 @@ public sealed class GpuSelectionMessagesTests
     public void The_vram_sentence_stops_the_text_search_stage_only_and_names_the_gpu_its_memory_and_the_line_in_MiB()
     {
         Assert.Equal(
-            "テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Alpha GPU: 専用メモリ 6029 MiB。下限 7168 MiB。特徴ベクトル検索は使えます)",
+            "テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Alpha GPU: 専用メモリ 6029 MiB。下限 7168 MiB)",
             GpuSelectionMessages.BelowMinimumVram("Alpha GPU", 6029UL * 1048576UL, GpuSelector.MinimumDedicatedBytes));
     }
 
@@ -45,10 +55,43 @@ public sealed class GpuSelectionMessagesTests
             GpuSelectionMessages.PropertyUnanswered("", "専用メモリ"));
     }
 
+    [Theory]
+    [InlineData("AMD Radeon(TM) Graphics", "AMD Radeon Graphics")]
+    [InlineData("Intel(R) Arc(TM) A770 Graphics", "Intel Arc A770 Graphics")]
+    [InlineData("Example (Pro) GPU", "Example [Pro] GPU")]
+    [InlineData("  Spaced   Name  ", "Spaced Name")]
+    [InlineData("Alpha GPU", "Alpha GPU")]
+    [InlineData("", "")]
+    public void The_name_on_screen_has_no_parentheses_so_the_detail_stays_one_pair(string name, string onScreen)
+    {
+        Assert.Equal(onScreen, GpuSelectionMessages.ScreenName(name));
+    }
+
+    [Fact]
+    public void A_name_with_parentheses_keeps_the_sentence_form_and_the_original_name_stays_in_the_log_lines()
+    {
+        string s = GpuSelectionMessages.BelowMinimumVram("AMD Radeon(TM) Graphics", 485UL * 1048576UL, GpuSelector.MinimumDedicatedBytes);
+        Assert.Equal("テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (AMD Radeon Graphics: 専用メモリ 485 MiB。下限 7168 MiB)", s);
+        string unanswered = GpuSelectionMessages.PropertyUnanswered("Intel(R) Arc(TM) A770", "内蔵か");
+        Assert.Equal("GPU の種類を確かめられません。GPU のドライバを更新するか、入れ直してください (Intel Arc A770: ドライバが「内蔵か」に答えませんでした)", unanswered);
+        // ログの行には、DXGI が返した名前のまま書く
+        var line = Assert.Single(GpuAdapterLog.Describe([], [new DxgiAdapter(0, "AMD Radeon(TM) Graphics", 0, 0, 0, 1, 0)]));
+        Assert.Contains("AMD Radeon(TM) Graphics", line);
+    }
+
+    [Fact]
+    public void The_name_in_a_lookup_failure_is_written_for_the_screen_too()
+    {
+        var r = GpuDeviceLookup.Resolve(new GpuIdentity(1, "Wanted GPU"), [new DxgiAdapter(0, "Other(R) GPU(TM)", 0, 0, 0, 1, 0)]);
+        Assert.False(r.Succeeded);
+        Assert.Contains("今は「Other GPU」です", r.Message);
+        Assert.DoesNotContain("(R)", r.Message);
+    }
+
     [Fact]
     public void Every_sentence_leads_with_what_cannot_be_used_and_what_to_do_then_puts_the_detail_in_parentheses()
     {
-        foreach (string s in All)
+        foreach (string s in All.Concat(WithParenthesizedNames))
         {
             // 「{使えないもの}。{すべきこと} ({細部})」: 最後に細部の括弧(入れ子にしない)。括弧の前は半角の空白 1 つ(ADR 0038)
             Assert.Matches(new Regex(@"^[^。]+。.+ \([^()]*\)$"), s);

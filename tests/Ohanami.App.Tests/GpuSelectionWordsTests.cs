@@ -5,38 +5,65 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Ohanami.Core;
+using Ohanami.Core.Gpu;
 using Xunit;
 
 namespace Ohanami.App.Tests;
 
 /// <summary>
 /// GPU を選べなかったときの文(ADR 0054。Core の <c>GpuSelectionMessages</c> が作る)が、画面に出る形(<c>UiText.Plain</c> のあと)でそのまま読めること、
-/// 準備の失敗の行(左パネルの 1 行)で、最初の文が切れずに見えること。文面は、Core の文を書き写している(Core の文を変えたら、ここも変える。App は Core の内部の型を参照できない)。
+/// 準備の失敗の行(左パネルの 1 行)で、最初の文が切れずに見えること。文は、Core の関数が作ったものを使う(App のテストには、Core の内部が見える)ので、
+/// Core の文を変えても、このテストは、その新しい文を測る。名前には、括弧を含むもの(<c>AMD Radeon(TM) Graphics</c>)を入れる:
+/// 画面は半角の「(」の前に空白を入れるので、名前の括弧が、細部の括弧の入れ子や、名前の書き換えにならないことを見る。
 /// </summary>
 public sealed class GpuSelectionWordsTests
 {
-    private static readonly (string First, string Full)[] Sentences =
-    [
-        ("GPU を使えません。", "GPU を使えません。GPU のドライバを確かめてください (Windows が見つけた GPU は、ソフトウェアで動くものだけでした)"),
-        ("専用のメモリを持つ GPU を使えません。", "専用のメモリを持つ GPU を使えません。専用の GPU (VRAM 8GB 以上) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)"),
-        ("テキスト検索のインデックスを作れません。", "テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Example GPU: 専用メモリ 6029 MiB。下限 7168 MiB。特徴ベクトル検索は使えます)"),
-        ("GPU の種類を確かめられません。", "GPU の種類を確かめられません。GPU のドライバを更新するか、入れ直してください (Example GPU: ドライバが「内蔵か」に答えませんでした)"),
-        ("使う GPU を特定できません。", "使う GPU を特定できません。アプリを起動し直し、直らなければ GPU のドライバを入れ直してください (Example GPU: LUID 00000000-00010C90 が、Windows のグラフィックスの一覧に見つかりませんでした)"),
-        ("GPU の一覧を Windows から読めません。", "GPU の一覧を Windows から読めません。GPU のドライバを確かめ、Windows を更新してください (CreateDXGIFactory1 が失敗しました。HRESULT 0x887A0004)"),
-    ];
+    private const ulong Mib = 1048576UL;
 
-    public static IEnumerable<object[]> Cases() => Sentences.Select(s => new object[] { s.First, s.Full });
+    private static IEnumerable<string> AllSentences()
+    {
+        foreach (string name in new[] { "Example GPU", "AMD Radeon(TM) Graphics", "Intel(R) Arc(TM) A770", "" })
+        {
+            yield return GpuSelectionMessages.BelowMinimumVram(name, 6029UL * Mib, GpuSelector.MinimumDedicatedBytes);
+            yield return GpuSelectionMessages.PropertyUnanswered(name, "内蔵か");
+            yield return GpuSelectionMessages.NotFoundInGraphicsList(name, "LUID 00000000-00010C90 が、Windows のグラフィックスの一覧に見つかりませんでした");
+        }
+        yield return GpuSelectionMessages.NoHardwareGpu();
+        yield return GpuSelectionMessages.OnlyIntegratedGpu();
+        yield return GpuSelectionMessages.EnumerationFailed("CreateDXGIFactory1 が失敗しました。HRESULT 0x887A0004");
+        yield return GpuSelectionMessages.EnumerationFailed("DXCoreCreateAdapterFactory を呼べませんでした");
+    }
+
+    public static IEnumerable<object[]> Cases() => AllSentences().Select(s => new object[] { s });
 
     [Fact]
-    public void Plain_keeps_the_sentences_as_they_are()
+    public void Plain_keeps_every_sentence_as_it_is_even_with_parentheses_in_the_gpu_name()
     {
-        foreach (var s in Sentences) Assert.Equal(s.Full, UiText.Plain(s.Full));
+        foreach (string s in AllSentences()) Assert.Equal(s, UiText.Plain(s));
+    }
+
+    [Fact]
+    public void Parentheses_are_never_nested_and_the_last_one_closes_the_sentence()
+    {
+        foreach (string s in AllSentences())
+        {
+            int depth = 0;
+            foreach (char c in s)
+            {
+                if (c == '(') depth++;
+                if (c == ')') depth--;
+                Assert.InRange(depth, 0, 1);
+            }
+            Assert.Equal(0, depth);
+            Assert.EndsWith(")", s);
+        }
     }
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public async Task The_first_sentence_is_visible_in_the_left_panel_line_and_the_hint_has_the_whole_sentence(string firstSentence, string reason)
+    public async Task The_first_sentence_is_visible_in_the_left_panel_line_and_the_hint_has_the_whole_sentence(string reason)
     {
+        string firstSentence = reason[..(reason.IndexOf('。', StringComparison.Ordinal) + 1)];
         await StaDispatcher.RunAsync(() =>
         {
             foreach (JobKind? job in new JobKind?[] { JobKind.Embed, JobKind.Vlm, null })

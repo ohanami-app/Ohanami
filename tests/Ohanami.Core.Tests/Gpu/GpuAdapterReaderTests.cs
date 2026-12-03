@@ -88,7 +88,7 @@ public sealed class GpuAdapterReaderTests
     public void Inspect_reads_this_machine_and_always_gives_adapter_lines()
     {
         RequireWindows();
-        GpuInspection r = GpuSelector.Inspect();
+        GpuInspection r = GpuSelector.Inspect(GpuSelector.MinimumDedicatedBytes);
         Assert.NotEmpty(r.AdapterLines);
         Assert.All(r.AdapterLines, l => Assert.False(string.IsNullOrWhiteSpace(l)));
         // 選べたなら、選んだ GPU は、一覧の中の、内蔵でない・線以上のもの。選べないなら、理由と文がある
