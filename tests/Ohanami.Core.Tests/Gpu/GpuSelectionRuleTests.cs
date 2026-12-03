@@ -114,6 +114,26 @@ public sealed class GpuSelectionRuleTests
         if (!passes) Assert.Equal(GpuSelectionFailure.BelowMinimumVram, r.Failure);
     }
 
+    [Theory]
+    [InlineData(6029UL)]
+    [InlineData(2048UL)]
+    [InlineData(1UL)]
+    public void Without_the_line_a_small_discrete_gpu_is_still_chosen(ulong mib)
+    {
+        // 特徴ベクトルを作る段は、線を使わずに選ぶ(線で止めるのは VLM の段だけ)
+        var r = Select([Core(0, "Big GPU", 100, true, false, mib)], GpuSelector.NoMinimum);
+        Assert.True(r.Succeeded);
+        Assert.Equal("Big GPU", r.Gpu!.Name);
+    }
+
+    [Fact]
+    public void Without_the_line_integrated_only_and_no_hardware_still_stop()
+    {
+        Assert.Equal(GpuSelectionFailure.OnlyIntegratedGpu, Select([Core(0, "Small GPU", 101, true, true, 16000)], GpuSelector.NoMinimum).Failure);
+        Assert.Equal(GpuSelectionFailure.NoHardwareGpu, Select([Core(0, "Soft", 103, false, false, 0)], GpuSelector.NoMinimum).Failure);
+        Assert.Equal(GpuSelectionFailure.PropertyUnanswered, Select([Core(0, "Big GPU", 100, true, false, null, ["専用メモリ"])], GpuSelector.NoMinimum).Failure);
+    }
+
     [Fact]
     public void The_vram_line_is_7_GiB()
     {

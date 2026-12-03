@@ -27,10 +27,10 @@ public sealed class GpuSelectionMessagesTests
     }
 
     [Fact]
-    public void The_vram_sentence_names_the_gpu_its_memory_and_the_line_in_MiB()
+    public void The_vram_sentence_stops_the_text_search_stage_only_and_names_the_gpu_its_memory_and_the_line_in_MiB()
     {
         Assert.Equal(
-            "GPU のメモリ (VRAM) が足りません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Alpha GPU: 専用メモリ 6029 MiB。下限 7168 MiB)",
+            "テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Alpha GPU: 専用メモリ 6029 MiB。下限 7168 MiB。特徴ベクトル検索は使えます)",
             GpuSelectionMessages.BelowMinimumVram("Alpha GPU", 6029UL * 1048576UL, GpuSelector.MinimumDedicatedBytes));
     }
 

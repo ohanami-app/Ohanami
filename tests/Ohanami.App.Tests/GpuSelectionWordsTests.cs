@@ -19,7 +19,7 @@ public sealed class GpuSelectionWordsTests
     [
         ("GPU を使えません。", "GPU を使えません。GPU のドライバを確かめてください (Windows が見つけた GPU は、ソフトウェアで動くものだけでした)"),
         ("専用のメモリを持つ GPU を使えません。", "専用のメモリを持つ GPU を使えません。専用の GPU (VRAM 8GB 以上) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)"),
-        ("GPU のメモリ (VRAM) が足りません。", "GPU のメモリ (VRAM) が足りません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Example GPU: 専用メモリ 6029 MiB。下限 7168 MiB)"),
+        ("テキスト検索のインデックスを作れません。", "テキスト検索のインデックスを作れません。VRAM 8GB 以上の GPU を載せた PC で使ってください (Example GPU: 専用メモリ 6029 MiB。下限 7168 MiB。特徴ベクトル検索は使えます)"),
         ("GPU の種類を確かめられません。", "GPU の種類を確かめられません。GPU のドライバを更新するか、入れ直してください (Example GPU: ドライバが「内蔵か」に答えませんでした)"),
         ("使う GPU を特定できません。", "使う GPU を特定できません。アプリを起動し直し、直らなければ GPU のドライバを入れ直してください (Example GPU: LUID 00000000-00010C90 が、Windows のグラフィックスの一覧に見つかりませんでした)"),
         ("GPU の一覧を Windows から読めません。", "GPU の一覧を Windows から読めません。GPU のドライバを確かめ、Windows を更新してください (CreateDXGIFactory1 が失敗しました。HRESULT 0x887A0004)"),

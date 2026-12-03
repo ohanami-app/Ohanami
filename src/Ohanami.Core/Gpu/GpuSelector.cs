@@ -20,12 +20,16 @@ public static class GpuSelector
     /// <summary>
     /// 専用メモリの線(MiB)。これより小さい GPU は、<see cref="GpuSelectionFailure.BelowMinimumVram"/> を返す。
     /// 8GB 級を通し(この PC の RTX 3070 の 8GB は、Windows の読みで 8017 MiB)、6GB 級を止める数字で、7 GiB。根拠は ADR 0054。
-    /// どの段(特徴ベクトル検索・テキスト検索)で、この理由を使って止めるかは、呼び出す側が決める。
+    /// この線で止めるのは VLM の段(テキスト検索のインデックスを作る段)だけ。特徴ベクトルを作る段・検索は、線を使わずに選ぶ
+    /// (<see cref="NoMinimum"/> を渡す)。内蔵 GPU しか無いときは、線に関わらず、どの段も止まる。
     /// </summary>
     public const ulong MinimumDedicatedMiB = 7168;
 
     /// <summary><see cref="MinimumDedicatedMiB"/> をバイトで。</summary>
     public const ulong MinimumDedicatedBytes = MinimumDedicatedMiB * 1048576UL;
+
+    /// <summary>VRAM の線を使わずに選ぶ(特徴ベクトルを作る段の呼び出し用)。実体でない・内蔵だけの GPU は、これでも止まる。</summary>
+    public const ulong NoMinimum = 0;
 
     /// <summary>GPU の一覧を読み、規則で 1 つ選ぶ。読めなかった・選べなかったときも例外にせず、理由と画面に出す文を返す。</summary>
     public static GpuSelection Select(ulong minimumDedicatedBytes = MinimumDedicatedBytes) => Inspect(minimumDedicatedBytes).Selection;

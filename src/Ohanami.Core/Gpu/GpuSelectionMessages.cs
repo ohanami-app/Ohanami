@@ -23,9 +23,12 @@ internal static class GpuSelectionMessages
     public static string OnlyIntegratedGpu() =>
         $"専用のメモリを持つ GPU を使えません。専用の GPU ({VramGuide}) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)";
 
-    /// <summary>いちばん大きい専用メモリが、線に届かない。</summary>
+    /// <summary>
+    /// いちばん大きい専用メモリが、線に届かない。止まるのは、VRAM を多く使う VLM の段(テキスト検索のインデックスを作る段)だけ。
+    /// 特徴ベクトル検索は、この GPU でも動くので、細部に添える(使える物を言って、「全部が止まった」と読まれないようにする)。
+    /// </summary>
     public static string BelowMinimumVram(string name, ulong dedicatedBytes, ulong minimumBytes) =>
-        $"GPU のメモリ (VRAM) が足りません。{VramGuide}の GPU を載せた PC で使ってください ({name}: 専用メモリ {Mib(dedicatedBytes)} MiB。下限 {Mib(minimumBytes)} MiB)";
+        $"テキスト検索のインデックスを作れません。{VramGuide}の GPU を載せた PC で使ってください ({name}: 専用メモリ {Mib(dedicatedBytes)} MiB。下限 {Mib(minimumBytes)} MiB。特徴ベクトル検索は使えます)";
 
     /// <summary>規則に要る性質を、ドライバーが答えなかった(通さずに止める)。<paramref name="what"/> は、答えなかった性質の言い方。</summary>
     public static string PropertyUnanswered(string name, string what) =>
