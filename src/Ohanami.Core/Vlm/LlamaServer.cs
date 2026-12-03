@@ -130,6 +130,8 @@ internal sealed class LlamaServer : IAsyncDisposable
     private volatile bool _ready;                                         // /health が 200 になったあと
     private volatile bool _stopRequested;                                  // こちらから止める(kill する)。このあとの終わりは、異常として記録しない
     private int _exitHandled;
+    private const long NoExitCodeKept = long.MinValue;
+    private long _exitCodeBeforeDispose = NoExitCodeKept;                  // 破棄の前に読んだ終了コード(int の範囲。無ければ NoExitCodeKept)
     private int _requestCount;                                             // この子が起動してから受けた要求の数(_workGate)
     private string? _activeImageHash;                                      // 処理中の要求の画像のハッシュ。無ければ null(_workGate)
     private readonly TaskCompletionSource _exitReported = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -164,7 +166,8 @@ internal sealed class LlamaServer : IAsyncDisposable
 
     /// <summary>
     /// 要求を 1 件始める(<paramref name="imageHash"/> は処理する画像のハッシュ)。子が要求の途中で異常に終わったとき、記録に「何件目の要求の途中か」と画像のハッシュを入れるため。
-    /// 終えたら <see cref="EndRequest"/>(使う側は、try / finally で組む)。
+    /// 終えたら <see cref="EndRequest"/>。ただし <b>try / finally では組まない</b>: サーバが壊れた(接続が切れた・タイムアウト)ときは、終えずに残す
+    /// (理由は <see cref="EndRequest"/>)。
     /// </summary>
     public void BeginRequest(string imageHash)
     {
@@ -201,12 +204,20 @@ internal sealed class LlamaServer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// 終了コード。終わっていなければ null。止めたあと(<see cref="Process"/> を破棄したあと)も、止める時点で読んでおいた値を返す
+    /// (異常終了の記録が、破棄と競っても、終了コードを失わない)。
+    /// </summary>
     public int? ExitCode
     {
         get
         {
             try { return _process.HasExited ? _process.ExitCode : null; }
-            catch (InvalidOperationException) { return null; }
+            catch (InvalidOperationException)
+            {
+                long kept = Volatile.Read(ref _exitCodeBeforeDispose);
+                return kept == NoExitCodeKept ? null : (int)kept;
+            }
         }
     }
 
@@ -375,8 +386,15 @@ internal sealed class LlamaServer : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _exitHandled, 1) == 1) return;
         int code;
-        try { code = _process.ExitCode; }
-        catch (InvalidOperationException) { _exitReported.TrySetResult(); return; }   // もう破棄されている(止めたあと)
+        if (ExitCode is not { } read)
+        {
+            // 終了コードが読めない(破棄の前にも読めていない)。記録できなかったことを残す。黙って捨てない
+            try { _log.Warning($"llama-server(pid {_pid.ToString(CultureInfo.InvariantCulture)})の終了コードを読めず、終わり方を記録できなかった"); }
+            catch (Exception) { /* ログ自体が書けない */ }
+            _exitReported.TrySetResult();
+            return;
+        }
+        code = read;
         // こちらから止めた(kill した)終わりは、記録しない。kill した子の終了コードは -1(.NET の Process.Kill は、TerminateProcess(-1) で終える)。
         // 止める直前に、子が自分で落ちていた場合(別のコードで終わる)は、こちらが止めた終わりと取り違えずに、記録する
         if ((_stopRequested && code == KilledExitCode) || !ChildExitReport.IsAbnormal(code))
@@ -399,9 +417,11 @@ internal sealed class LlamaServer : IAsyncDisposable
     {
         try
         {
-            await DrainOutputAsync().ConfigureAwait(false);
-            IReadOnlyList<string> stderr;
-            lock (_logGate) stderr = ChildExitReport.Tail(_errTail);
+            bool drained = await DrainOutputAsync().ConfigureAwait(false);
+            List<string> stderr;
+            lock (_logGate) stderr = [.. ChildExitReport.Tail(_errTail)];
+            // 読み切れなかったら、そう書く(終了の直前の行は、落ちた理由であることが多い。欠けを黙って記録しない。LogTailAfterExitAsync と同じ決まり)
+            if (!drained) stderr.Add(OutputIncompleteNote);
             _log.Warning(ChildExitReport.Format(new ChildExit("llama-server", _pid, code, stage, hash, stderr)));
         }
         catch (Exception e)
@@ -560,6 +580,9 @@ internal sealed class LlamaServer : IAsyncDisposable
                 try { _logWriter.Dispose(); } catch (IOException) { /* ログを閉じられなくても続ける */ }
             }
             _health.Dispose();
+            // 破棄のあとは終了コードを読めない。異常終了の記録(OnProcessExited)が、破棄と競っても読めるように、先に取っておく
+            try { if (_process.HasExited) Volatile.Write(ref _exitCodeBeforeDispose, _process.ExitCode); }
+            catch (InvalidOperationException) { /* 読めなければ、読めないまま */ }
             _process.Dispose();
         }
     }

@@ -131,6 +131,76 @@ public sealed class LlamaServerExitReportTests
     }
 
     [Fact]
+    public async Task A_record_says_so_when_the_stderr_could_not_be_read_to_the_end_because_a_grandchild_holds_the_pipes()
+    {
+        using var dir = new TempDirectory();
+        var log = new TestLog();
+        using ChildProcessGuard guard = FakeLlama.Guard(dir, log);
+
+        // 偽サーバは、出力のパイプを引き継いだ孫(眠る)を作ってから、落ちる。孫が生きているあいだ、読む側は EOF を受け取れない
+        await using LlamaServer server = await LlamaServer.StartAsync(
+            FakeLlama.Launch(dir, FakeLlama.Env(("FAKE_LLAMA_GRANDCHILD", "1"), ("FAKE_LLAMA_EXIT_AFTER_MS", "1500")), outputDrainTimeout: TimeSpan.FromMilliseconds(700)), guard, log, Ct);
+        int grandchildPid = 0;
+        try
+        {
+            await server.ExitReported.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+            string report = Assert.Single(Reports(log));
+            Assert.EndsWith(LlamaServer.OutputIncompleteNote, report, StringComparison.Ordinal);   // 読み切れなかったことが、末尾に書いてある
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(server.LogTail(), @"grandchild pid (\d+)");
+            if (m.Success) grandchildPid = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(m.Success && FakeLlama.IsRunning(grandchildPid), "孫が生きていないと、パイプは握られていない");
+        }
+        finally { KillIfRunning(grandchildPid); }
+    }
+
+    [Fact]
+    public async Task A_record_has_no_incomplete_note_when_the_stderr_was_read_to_the_end()
+    {
+        using var dir = new TempDirectory();
+        var log = new TestLog();
+        using ChildProcessGuard guard = FakeLlama.Guard(dir, log);
+        await using LlamaServer server = await LlamaServer.StartAsync(
+            FakeLlama.Launch(dir, FakeLlama.Env(("FAKE_LLAMA_EXIT_AFTER_MS", "1500"))), guard, log, Ct);
+
+        await server.ExitReported.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        Assert.DoesNotContain(LlamaServer.OutputIncompleteNote, Assert.Single(Reports(log)), StringComparison.Ordinal);
+    }
+
+    private static void KillIfRunning(int pid)
+    {
+        if (pid <= 0) return;
+        try
+        {
+            using System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(pid);
+            if (!p.HasExited) p.Kill(entireProcessTree: true);
+        }
+        catch (ArgumentException) { /* もう無い */ }
+        catch (InvalidOperationException) { /* もう終わっている */ }
+    }
+
+    [Fact]
+    public async Task The_exit_code_stays_readable_after_the_server_is_stopped_so_a_record_racing_with_the_stop_does_not_lose_it()
+    {
+        using var dir = new TempDirectory();
+        var log = new TestLog();
+        using ChildProcessGuard guard = FakeLlama.Guard(dir, log);
+
+        // 自分で落ちたあとに止める: 落ちたときの終了コード
+        LlamaServer crashed = await LlamaServer.StartAsync(FakeLlama.Launch(dir, FakeLlama.Env(("FAKE_LLAMA_EXIT_AFTER_MS", "1500"))), guard, log, Ct);
+        Assert.True(await FakeLlama.UntilAsync(() => crashed.HasExited, 15_000));
+        await crashed.StopAsync();
+        Assert.Equal(3, crashed.ExitCode);   // Process を破棄したあとも読める
+
+        // こちらから止める: kill の終了コード(-1)
+        LlamaServer killed = await LlamaServer.StartAsync(FakeLlama.Launch(dir), guard, log, Ct);
+        Assert.Null(killed.ExitCode);        // 生きているあいだは、終了コードは無い
+        await killed.StopAsync();
+        Assert.Equal(-1, killed.ExitCode);
+    }
+
+    [Fact]
     public async Task A_death_that_is_noticed_late_still_leaves_the_record_before_the_log_is_closed()
     {
         using var dir = new TempDirectory();
