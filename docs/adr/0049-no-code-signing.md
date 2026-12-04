@@ -15,11 +15,11 @@ zip(0042)の実行コードのうち、署名が無いのは次のとおり。�
 
 | 出どころ | 署名の無いもの |
 |---|---|
-| Ohanami 自身 | `Ohanami.App.exe`・`Ohanami.App.dll`・`Ohanami.Core.dll`(3 つ) |
-| llama.cpp の公式のビルド | `llama-server.exe`・`llama.dll`・`ggml*.dll`・`libomp.dll` など 23 個 |
+| Ohanami 自身 | `Ohanami.App.exe`・`Ohanami.App.dll`・`Ohanami.Core.dll`と、画像の埋め込みの子プロセス(0056)の `Ohanami.Embedder.exe`・`Ohanami.Embedder.dll`(5 つ) |
+| llama.cpp の公式のビルド(Vulkan 版。0057) | `llama-server.exe`・`llama.dll`・`ggml*.dll`・`libomp.dll` など 23 個 |
 | SQLitePCLRaw | `e_sqlite3.dll` と、.NET の DLL 3 つ(4 つ) |
 
-NVIDIA(CUDA)と Microsoft(VC++ ランタイム・.NET)の DLL には、各社の署名がある。
+Microsoft の DLL(VC++ ランタイム・DirectML・ONNX Runtime・.NET)と、SkiaSharp の DLL には、署名がある(署名が有効なもの 408 個)。実行ファイルと DLL は、合わせて 440 個で、署名のないものは、この表の 32 個である。
 
 署名には、それぞれ条件と代償がある。下の「検討した案」に、条件を書く。
 
@@ -35,11 +35,11 @@ NVIDIA(CUDA)と Microsoft(VC++ ランタイム・.NET)の DLL には、各社の
 
 | 案 | 採らなかった理由 |
 |---|---|
-| SignPath Foundation(オープンソース向けの無料の署名) | 3 つの条件に当たる。①「The project may not contain any proprietary, non open-source component」(「System Libraries」は同梱してよい、とも書く)。zip に入れる NVIDIA の DLL(CUDA。llama-server が使う)は、NVIDIA の規約が、オープンソースのライセンスの対象にすることを禁じる(0045)。②「The team must only sign software artifacts built from their own source code.」署名できるのは、自分のソースから作った物だけである。llama.cpp・SQLitePCLRaw は、自分のソースではないので署名できず、SAC には効かない。③「For executable programs that may be downloaded and executed based on our signature, we require a certain verifiable reputation.」(評判の基準の中身は、文書に無い)。証明書の名義は SignPath Foundation で、利用者に見える発行元もその名前になる。条件を満たしても、最初の起動の警告は、当面消えない見込みである(証明書はプロジェクトごとに別の 1 枚で、新しいプロジェクトには、評判のない証明書が来る。根拠の「SignPath の証明書」)。変わるのは、警告に出る発行元が「不明」から「SignPath Foundation」になることと、評判が版をまたいで(その証明書の間は)たまることである |
+| SignPath Foundation(オープンソース向けの無料の署名) | 3 つの条件に当たる。①「The project may not contain any proprietary, non open-source component」(「System Libraries」は同梱してよい、とも書く)。zip に入れる Microsoft の DLL(`DirectML.dll`・VC++ ランタイム)は、Microsoft の使用許諾条件が、オープンソースのライセンスの対象にすることを禁じる(0045)。この 2 つが「System Libraries」に当たるかは、確かめていない。②「The team must only sign software artifacts built from their own source code.」署名できるのは、自分のソースから作った物だけである。llama.cpp・SQLitePCLRaw は、自分のソースではないので署名できず、SAC には効かない。③「For executable programs that may be downloaded and executed based on our signature, we require a certain verifiable reputation.」(評判の基準の中身は、文書に無い)。証明書の名義は SignPath Foundation で、利用者に見える発行元もその名前になる。条件を満たしても、最初の起動の警告は、当面消えない見込みである(証明書はプロジェクトごとに別の 1 枚で、新しいプロジェクトには、評判のない証明書が来る。根拠の「SignPath の証明書」)。変わるのは、警告に出る発行元が「不明」から「SignPath Foundation」になることと、評判が版をまたいで(その証明書の間は)たまることである |
 | Microsoft Store(MSIX) | 警告を、初日から消せる唯一の道ではある(根拠の smartscreen-reputation の表の「Microsoft Store: No warning」)。ただし、MSIX は、AppData に新しく作るファイルを、パッケージ専用の場所に移し、アンインストールで消す(データの置き場と、モデルを手で置く案内が変わる)。提出と審査の手間も増える。0042 の配布の形(zip)を、作り替える大きさの変更になる |
 | Azure Artifact Signing(旧 Trusted Signing) | 日本の個人は使えない(個人は米国とカナダだけ)。日本の組織は使えるが、組織の検証が要る。今は、検証に出せる組織・事業の登録が無い。同梱物も含めて、全部を署名でき、SAC にも効く見込みなので、登録ができたら取れる案である。月 $9.99 から |
 | OV・EV の証明書(オープンソース向けの個人の証明書を含む)を買って署名する | 署名しても、評判がたまるまで警告は出る(「EV certificates no longer bypass SmartScreen」。評判は「several weeks and hundreds of clean installs」)。証明書の費用と、鍵を守る手間が、続く。個人の証明書の、個々の販売元の条件は、調べていない |
-| NVIDIA の DLL を zip から外し、SignPath の条件に合わせる | 配り方(0042)と、利用者への約束の文(0043)が、大きく変わる。それでも、llama.cpp などは署名できない |
+| Microsoft の DLL(DirectML・VC++ ランタイム)を zip から外し、SignPath の条件に合わせる | 配り方(0042)と、DirectML(0055)・VC++ ランタイム(0044)を同梱する決定が、大きく変わる。それでも、llama.cpp などは署名できない |
 
 ## 根拠
 
@@ -59,12 +59,12 @@ NVIDIA(CUDA)と Microsoft(VC++ ランタイム・.NET)の DLL には、各社の
 - **SAC で測ったこと**: Windows Sandbox(Windows 11 Enterprise 26100、GPU なし)で、SAC を「オン」にして、配布の zip(Releases から取った物)を確かめた。
   - 「オン」にする方法: `HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy` の `VerifiedAndReputablePolicyState` を 1 にし、`CiTool --refresh` で、SAC のポリシー(VerifiedAndReputableDesktop)を有効にした。効いていることは、新しく作った署名のない小さな exe が止まることで確かめた。
   - `Ohanami.App.exe` の起動と、`llama-server.exe --version` の直接の実行は、どちらも止まった(「An Application Control policy has blocked this file」)。Mark of the Web の有無で、結果は変わらない。
-  - zip の中の 448 個の実行ファイル(.exe・.dll)を 1 つずつ読み込むと、署名の有効な 418 個は読めた。署名のない 30 個は、すべて止まった: Ohanami 自身 3、llama.cpp 23、SQLitePCLRaw 4。CodeIntegrity のイベントログ(SAC のブロックの記録)の一覧も、この 30 個と一致した。
+  - 測ったときの zip の中の 448 個の実行ファイル(.exe・.dll)を 1 つずつ読み込むと、署名の有効な 418 個は読めた。署名のない 30 個は、すべて止まった: Ohanami 自身 3、llama.cpp 23、SQLitePCLRaw 4。CodeIntegrity のイベントログ(SAC のブロックの記録)の一覧も、この 30 個と一致した。この zip は、画像の埋め込みが CUDA で、NVIDIA の署名つきの DLL を含み、子プロセスの exe を含まない形だった。今の zip の署名のない 32 個(表)は、読み込みを試していない。
   - 測っていないこと: Sandbox では Microsoft Defender が動いておらず、クラウドの評判に問い合わせが届いたかは分からない。ただ、配る版ごとにハッシュが新しく、評判は無い。`Ohanami.App.exe` が先に止まるので、アプリの子プロセスとしての `llama-server.exe` の起動は、試せていない。
 - **SignPath の証明書**: SignPath で署名している公開プロジェクト 3 つ(Rainmeter・Ditto・fastfetch)の配布物の署名を読んだ。名義は 3 つとも「CN=SignPath Foundation」(GlobalSign 発行、OV)で、証明書の拇印は 3 つとも別だった。有効期間は約 1 年強。規約の「the certificate provided to this project」とも合う。評判は、「individual file hashes and/or the certificates used to sign those files」にたまる(Microsoft の SmartScreen の担当者の個人ブログ。公式文書ではない。https://textslashplain.com/2024/11/15/best-practices-for-smartscreen-apprep/)ので、新しい証明書は評判を作り直す。
 - **署名できる範囲**: SignPath の規約(https://signpath.org/terms)の、上の引用。Azure Artifact Signing の quickstart(https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)は、Public Trust の証明書を、日本を含む国の「organizations」に出し、「Individual developers must be located in the United States or Canada」と書く。
 - **Microsoft Store**: MSIX の文書(https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)に、AppData に新しく作るファイルは、「a private per-user, per-package location」に置かれ、パッケージの外から見える位置に重ねて見せる、アンインストールで、そのファイルも消える、とある。
-- 確かめていないこと: Azure Artifact Signing が、どんな組織(法人格の要否)を受けるか。SignPath が、NVIDIA の DLL を同梱した配布を、実際に断るか(規約の文言から、当たると読んだだけ)。
+- 確かめていないこと: Azure Artifact Signing が、どんな組織(法人格の要否)を受けるか。SignPath が、Microsoft の DLL(DirectML・VC++ ランタイム)を同梱した配布を、実際に断るか(規約の文言から、当たるかどうかを決められなかった)。
 
 ## 結果
 
@@ -75,8 +75,8 @@ NVIDIA(CUDA)と Microsoft(VC++ ランタイム・.NET)の DLL には、各社の
 
 ## 見直す合図
 
-- 利用者が増え、評判を示せるようになり、SignPath が NVIDIA の同梱を認める見込みが立ったとき。
+- 利用者が増え、評判を示せるようになり、SignPath が Microsoft の DLL(DirectML・VC++ ランタイム)の同梱を認める見込みが立ったとき。
 - Microsoft Store で配ると決めたとき。
 - 法人や事業の登録が、別の理由でできたとき(Azure Artifact Signing)。
-- NVIDIA の DLL を同梱しない配り方(0042・0043)に変えるとき。
+- DirectML・VC++ ランタイムを同梱しない配り方(0042・0044・0055)に変えるとき。
 - SmartScreen・SAC の扱いが変わったとき(Microsoft の文書を読み直す)。

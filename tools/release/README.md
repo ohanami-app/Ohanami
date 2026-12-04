@@ -16,17 +16,18 @@ pwsh tools/release/Publish-Release.ps1 -Version 0.1.0 -RuntimeDirectory <runtime
 ```
 
 - 出力先は、リポジトリの外(既定は `%TEMP%\ohanami-release`)。空でなければ `-Force` が要る。
-- `runtime/`(CUDA の実行時の DLL・VC++ ランタイム・llama.cpp。Git に入れない)は、git の worktree には無いので、本体のものを `-RuntimeDirectory`(または環境変数 `OHANAMI_RUNTIME_DIR`)で指す。
+- `runtime/`(VC++ ランタイム・llama.cpp。Git に入れない)は、git の worktree には無いので、本体のものを `-RuntimeDirectory`(または環境変数 `OHANAMI_RUNTIME_DIR`)で指す。
 - どこかが食い違えば、その時点で止まり、zip は作らない(終了コード 1)。`-NoZip` で、突き合わせまでで終わる。
 
 ## 突き合わせの内容
 
 1. 出力のファイル名が、表のファイル名と、過不足なく一致する(表に無いファイルがあれば失敗。pdb・lib・開発機の物はここで止まる)。
 2. 表に SHA-256 があるファイル(第三者のバイナリ・.NET のランタイム・NuGet のマネージド)は、出力の SHA-256 が表と同じ。
-   `ohanami`(このリポジトリのビルドで作る 5 ファイル)だけ、SHA-256 を書かない(ビルドのたびに変わるため)。
+   `ohanami`(このリポジトリのビルドで作る 9 ファイル。アプリの 5 つと、画像の埋め込みの子プロセスの 4 つ)だけ、SHA-256 を書かない(ビルドのたびに変わるため)。
 3. 1 ファイルが 2GiB 未満、zip が 2GiB 未満(GitHub Releases の上限)。
 4. 出どころが `repository` の行(`LICENSE`・`THIRD-PARTY-NOTICES.md`・`licenses/`。決定は `docs/adr/0045-mit-license-and-third-party-notices.md`)は、リポジトリの同じパスのファイルと、バイト単位で同一。表に SHA-256 は書かない(文書を直すたびに、表を直さなくてよいように)。
-5. どのファイルのバイト列にも、ビルドした PC のパスが無い。探す文字列は、`$env:USERPROFILE`・リポジトリのルートの絶対パス(区切りは `\` と `/`)と、`\<ユーザー名>\`・`/<ユーザー名>/`(区切りで挟んだ形。ユーザー名だけでは、短い名前が無関係なバイト列に当たるので探さない)。ASCII(UTF-8)と UTF-16、英字の大文字・小文字は区別しない。自分の DLL・exe には、`build/OhanamiPathMap.props`(Release の PathMap)が、pdb の場所とソースのパスを `/_/` に置き換えて、パスを残さない。第三者のファイルに当たったときは、止めたままにして、そのファイルを調べる。
+5. 画像の埋め込みの子プロセスの `Ohanami.Embedder.runtimeconfig.json` が、`includedFrameworks`(同梱の .NET のランタイムを使う印)を持ち、`framework` を持たない。要るのが `Microsoft.NETCore.App` だけで、その版がアプリと同じ(決定は `docs/adr/0042-release-layout-and-allowed-files.md`)。
+6. どのファイルのバイト列にも、ビルドした PC のパスが無い。探す文字列は、`$env:USERPROFILE`・リポジトリのルートの絶対パス(区切りは `\` と `/`)と、`\<ユーザー名>\`・`/<ユーザー名>/`(区切りで挟んだ形。ユーザー名だけでは、短い名前が無関係なバイト列に当たるので探さない)。ASCII(UTF-8)と UTF-16、英字の大文字・小文字は区別しない。自分の DLL・exe には、`build/OhanamiPathMap.props`(Release の PathMap)が、pdb の場所とソースのパスを `/_/` に置き換えて、パスを残さない。第三者のファイルに当たったときは、止めたままにして、そのファイルを調べる。
 
 ## 許可の表を更新するとき
 

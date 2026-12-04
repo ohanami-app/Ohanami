@@ -65,7 +65,14 @@ public sealed class DistributionLayoutTests
             if (r.Source is "ohanami" or "repository") Assert.Equal("", r.Sha256);                // ビルドのたびに変わる物・リポジトリの文書(同じパスのファイルと突き合わせる)には、SHA-256 を書かない
             else Assert.Matches("^[0-9a-f]{64}$", r.Sha256);
         }
-        Assert.Equal(5, rows.Count(r => r.Source == "ohanami"));
+        // Ohanami 自身のビルドで作る 9 ファイル: アプリの 5 つと、画像の埋め込みの子プロセス(ADR 0056)の 4 つ
+        string[] ownFiles =
+        [
+            "Ohanami.App.deps.json", "Ohanami.App.dll", "Ohanami.App.exe", "Ohanami.App.runtimeconfig.json",
+            "Ohanami.Core.dll",
+            "Ohanami.Embedder.deps.json", "Ohanami.Embedder.dll", "Ohanami.Embedder.exe", "Ohanami.Embedder.runtimeconfig.json",
+        ];
+        Assert.Equal(ownFiles.Order(StringComparer.Ordinal), rows.Where(r => r.Source == "ohanami").Select(r => r.Path).Order(StringComparer.Ordinal));
     }
 
     [Fact]

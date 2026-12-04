@@ -117,12 +117,12 @@ jobs:
             if ($actual -ne $expected) { throw "$name の版が違う。期待 $expected、実際 $actual" }
           }
 
-      # Ohanami 自身の 5 ファイル(許可の表で SHA-256 を書かない物)。手元で作った値と比べるために残す。
+      # Ohanami 自身の 9 ファイル(許可の表で SHA-256 を書かない物。アプリの 5 つと、画像の埋め込みの子プロセスの 4 つ)。手元で作った値と比べるために残す。
       - name: Ohanami 自身のファイルの SHA-256
         run: |
           $rows = Get-Content -LiteralPath tools/release/allowed-files.tsv -Encoding utf8 | Select-Object -Skip 1 | Where-Object { $_ } | ForEach-Object { , ($_ -split "`t") }
           $own = @($rows | Where-Object { $_[2] -eq 'ohanami' } | ForEach-Object { $_[0] })
-          if ($own.Count -ne 5) { throw "表の ohanami の行が 5 でない: $($own.Count)" }
+          if ($own.Count -ne 9) { throw "表の ohanami の行が 9 でない: $($own.Count)" }
           foreach ($rel in $own) {
             $h = (Get-FileHash -LiteralPath (Join-Path $env:OHANAMI_RELEASE_OUT "Ohanami\$rel") -Algorithm SHA256).Hash.ToLowerInvariant()
             Write-Host "$h  $rel"

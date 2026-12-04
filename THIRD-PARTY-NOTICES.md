@@ -2,9 +2,8 @@
 
 Ohanami 本体のコードは MIT License([LICENSE](LICENSE))である。配布の zip には、第三者のソフトウェアも入っている。この文書は、その一覧と、それぞれのライセンスの場所を示す。ライセンスの全文は、`licenses/` フォルダ(zip でも同じ場所)にある。
 
-次の 3 つは、MIT の対象ではない。それぞれの会社の規約で配布している(→「3. MIT の対象ではないもの」)。
+次の 2 つは、MIT の対象ではない。それぞれの会社の規約で配布している(→「3. MIT の対象ではないもの」)。
 
-- NVIDIA の DLL(CUDA の実行時の 3 つ)
 - Microsoft の DirectML(`DirectML.dll`)
 - Microsoft の Visual C++ ランタイムの DLL
 
@@ -23,7 +22,6 @@ zip に入っていないもの(モデルのファイル)は、「5. モデル�
 | System.Numerics.Tensors | 9.0.0 | MIT | .NET Foundation and Contributors | https://github.com/dotnet/runtime | [System.Numerics.Tensors-MIT.txt](licenses/System.Numerics.Tensors-MIT.txt)、[System.Numerics.Tensors-ThirdPartyNotices.txt](licenses/System.Numerics.Tensors-ThirdPartyNotices.txt) |
 | llama.cpp(`llama-server.exe`、`llama-server-impl.dll`、`llama.dll`、`ggml*.dll`、`mtmd.dll`、`llama-common.dll`。`ggml-cpu-*.dll` は CPU の種類ごとの 14 個) | b12110 | MIT | Copyright (c) 2023-2026 The ggml authors | https://github.com/ggml-org/llama.cpp | [llama.cpp-MIT.txt](licenses/llama.cpp-MIT.txt) |
 | LLVM OpenMP(`libomp.dll`。llama.cpp の同梱物) | llama.cpp b12110 の同梱版 | Apache-2.0 with LLVM Exceptions | LLVM の作者たち | https://openmp.llvm.org | [LLVM-OpenMP.txt](licenses/LLVM-OpenMP.txt) |
-| NVIDIA CUDA の実行時の DLL(`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`。llama.cpp の同梱物) | CUDA 13 | NVIDIA CUDA Toolkit EULA(MIT ではない) | NVIDIA Corporation | https://docs.nvidia.com/cuda/eula/ | [NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt)(「3.」) |
 | Microsoft DirectML(`DirectML.dll`。ONNX Runtime の DirectML 実行プロバイダーが使う) | 1.15.4 | Microsoft DirectX Machine Learning (DirectML) の使用許諾条件(MIT ではない) | Microsoft Corporation | https://www.nuget.org/packages/Microsoft.AI.DirectML | [DirectML-LICENSE.txt](licenses/DirectML-LICENSE.txt)(「3.」)、[DirectML-ThirdPartyNotices.txt](licenses/DirectML-ThirdPartyNotices.txt) |
 | Microsoft Visual C++ ランタイム(`msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`) | 14.44.35211.0 | Visual Studio 2022 Community の使用許諾条件の 4 項(MIT ではない) | Microsoft Corporation | https://aka.ms/vs/17/redistribution | [VisualStudio2022-Community-license.txt](licenses/VisualStudio2022-Community-license.txt)(「3.」) |
 
@@ -44,22 +42,6 @@ llama.cpp には、次の部品のソースが入っている(llama.cpp の READ
 - **Microsoft.Data.Sqlite**: パッケージにライセンスのファイルは入っていない(ライセンスの式 `MIT` だけ)。`Microsoft.Data.Sqlite-MIT.txt` は、同じ作者のリポジトリ(dotnet/efcore)の LICENSE.txt である。
 
 ## 3. MIT の対象ではないもの
-
-### NVIDIA の DLL
-
-次の DLL は、Ohanami のコードではなく、NVIDIA Corporation が作ったものである。Ohanami の MIT License は、これらの DLL に及ばない。これらは、NVIDIA の規約([NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt))が再配布を認める実行時のファイルで、改変せずに入れてある。
-
-`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`
-
-これらの DLL について、NVIDIA の規約は、次のことを求める。
-
-- Ohanami からだけ使う。単体で取り出して配らない。
-- 逆アセンブル・逆コンパイル・リバースエンジニアリングをしない。
-- NVIDIA の著作権などの表示を消さない。
-- オープンソースのライセンスの対象にしない(Ohanami の MIT License は、Ohanami のコードだけに及ぶ)。
-- NVIDIA の推薦を、示さない。
-
-条文の全文は、[NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt) にある。
 
 ### Microsoft の DirectML
 

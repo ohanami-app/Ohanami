@@ -283,7 +283,7 @@ $seenText
 取り方(どちらか):
   - Visual Studio 2022 の 17.14 系(Community でも、Build Tools でもよい。「MSVC v143 - VS 2022 C++ x64/x86 ビルド ツール」を入れる)を入れて、このスクリプトを、もう一度動かす。
     表の SHA-256 は、再配布ファイルの版 14.44.35211.0(Visual Studio 2022 17.14 の VC\Redist\MSVC\14.44.35112)のもの。
-  - 手で、その 5 つの DLL を $dir に置く。ビルドは、5 つがあれば通る。動かすには 14.44.35207 以上が要る(それより古いと ONNX Runtime が動かない。docs/adr/0044-vc-runtime-bundled-app-local.md)。
+  - 手で、その 5 つの DLL を $dir に置く。ビルドは、5 つがあれば通る。版は 14.44.35211.0 に揃える(ONNX Runtime と ggml-vulkan.dll のビルドの版は、これより高い。それでも読み込みが通ったことと、それより古い版は試していないことは、docs/adr/0044-vc-runtime-bundled-app-local.md)。
     配布物を作る(tools/release/Publish-Release.ps1)ときだけは、表と同じ SHA-256 でないと、突き合わせが失敗する。
 "@
         }

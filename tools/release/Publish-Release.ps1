@@ -10,6 +10,9 @@
        - 表にあるファイルが出力に無ければ失敗。
        - 表に SHA-256 が書いてあるファイル(第三者のバイナリ・.NET のランタイム)は、SHA-256 が違えば失敗。
          同梱する第三者のバイナリの SHA-256 は、実行時ではなく、ここで確かめる(llama-server.exe だけは、実行時にも確かめる)。
+       - Ohanami 自身のファイル(表の出どころは ohanami。SHA-256 は書かない)は、アプリ(Ohanami.App)と、画像の埋め込みの子プロセス(Ohanami.Embedder。ADR 0056)の 9 つ。
+         どちらの runtimeconfig.json も includedFrameworks を持つ(self-contained の出力である)ことと、子が要るのが Microsoft.NETCore.App だけで、その版がアプリと同じであることを確かめる。
+         子の exe は、アプリの exe の隣の .NET のランタイムを使う。includedFrameworks が無い(framework を名指しする)子は、利用者の PC の .NET を探して、起動しない。
        - LICENSE・THIRD-PARTY-NOTICES.md・licenses/ の文書(表の出どころは repository)は、リポジトリの同じパスのファイルと、バイト単位で同一でなければ失敗。
        - データ削除の道具(直下の Ohanami-RemoveData.cmd・Ohanami-RemoveData.ps1。表の出どころは repository)は、リポジトリの src/Ohanami.RemoveData/ の同名のファイルと、バイト単位で同一でなければ失敗。
          加えて文字コードと改行を確かめる: .ps1 は BOM 付きの UTF-8(先頭が EF BB BF で、二重でない)、.cmd は ASCII だけで、LF の前に必ず CR がある(CRLF)。
@@ -24,7 +27,7 @@
   配布する DLL・exe には、build/OhanamiPathMap.props(Release の PathMap)が、pdb の場所とソースのパスを置き換えて、パスを残さない。
   第三者のファイルに当たったときは、止めたままにして、そのファイルを調べる(許可の仕組みは、必要になってから作る)。
 
-  CUDA の実行時の DLL・VC++ ランタイム・llama-server の一式は、リポジトリの外の runtime/ から、ビルドが exe の隣にコピーする(build/*.targets)。
+  VC++ ランタイム・llama-server(Vulkan 版。ADR 0057)の一式は、リポジトリの外の runtime/ から、ビルドが exe の隣にコピーする(build/*.targets)。
   DirectML.dll は、NuGet のパッケージ(Microsoft.AI.DirectML)から、build/OhanamiDirectML.targets がコピーする。
   git の worktree など、runtime/ が無い場所からは、-RuntimeDirectory(または環境変数 OHANAMI_RUNTIME_DIR)で、本体の runtime/ を指す。
 
@@ -113,7 +116,7 @@ $repositoryPathOf = @{
 function Get-Label([string]$rel) {
     $name = [System.IO.Path]::GetFileName($rel)
     if ($rel -eq 'LICENSE' -or $rel -eq 'THIRD-PARTY-NOTICES.md' -or $rel -match '^licenses/' -or $repositoryPathOf.ContainsKey($rel)) { return 'repository' }
-    if ($rel -notmatch '/' -and $name -match '^Ohanami\.(App\.(exe|dll|deps\.json|runtimeconfig\.json)|Core\.dll)$') { return 'ohanami' }
+    if ($rel -notmatch '/' -and $name -match '^Ohanami\.((App|Embedder)\.(exe|dll|deps\.json|runtimeconfig\.json)|Core\.dll)$') { return 'ohanami' }
     if ($name -match '^(msvcp140|msvcp140_1|msvcp140_atomic_wait|vcruntime140|vcruntime140_1)\.dll$') { return 'vc++ ランタイム (Visual Studio 2022 の再配布ファイル)' }
     if ($name -match '^(llama-server\.exe|llama.*\.dll|mtmd\.dll|ggml.*\.dll|libomp\.dll)$') { return 'llama.cpp' }
     if ($name -match '^onnxruntime.*\.dll$') { return 'onnxruntime (NuGet)' }
@@ -189,6 +192,30 @@ if ($actual.ContainsKey('Ohanami-RemoveData.cmd')) {
         if ($b[$i] -eq 0x0D -and ($i + 1 -ge $b.Length -or $b[$i + 1] -ne 0x0A)) { $problems.Add("Ohanami-RemoveData.cmd に、LF の無い CR がある(位置 $i)"); break }
     }
 }
+# 子プロセスの runtimeconfig.json の確かめ(利用者の PC に .NET が無くても動くこと)。
+# self-contained の出力の runtimeconfig.json は、framework(利用者の PC の .NET を探す)でなく、includedFrameworks(同梱のランタイムを使う)を持つ。
+# 子が framework のままだと、zip の中のランタイムを使わず、.NET の無い PC で起動しない。ランタイムの版は、アプリと同じでなければならない(同じ隣の DLL を使う)。
+function Get-IncludedFrameworks([string]$rel) {
+    if (-not $actual.ContainsKey($rel)) { return $null }
+    $json = Get-Content -LiteralPath $actual[$rel].FullName -Raw -Encoding utf8 | ConvertFrom-Json
+    $opts = $json.runtimeOptions
+    if ($null -eq $opts) { $problems.Add("$rel に runtimeOptions が無い"); return $null }
+    if ($opts.PSObject.Properties.Name -contains 'framework' -or $opts.PSObject.Properties.Name -contains 'frameworks') { $problems.Add("$rel が framework(利用者の PC の .NET)を名指ししている。self-contained でない") }
+    if (-not ($opts.PSObject.Properties.Name -contains 'includedFrameworks') -or @($opts.includedFrameworks).Count -eq 0) { $problems.Add("$rel に includedFrameworks が無い(self-contained でない)"); return $null }
+    return @($opts.includedFrameworks)
+}
+$appFrameworks = Get-IncludedFrameworks 'Ohanami.App.runtimeconfig.json'
+$embedderFrameworks = Get-IncludedFrameworks 'Ohanami.Embedder.runtimeconfig.json'
+if ($null -ne $embedderFrameworks) {
+    $names = @($embedderFrameworks | ForEach-Object { $_.name })
+    if ($names.Count -ne 1 -or $names[0] -ne 'Microsoft.NETCore.App') { $problems.Add("Ohanami.Embedder.runtimeconfig.json の includedFrameworks が Microsoft.NETCore.App だけでない: $($names -join '、')(子に WPF の部品が載っている)") }
+    elseif ($null -ne $appFrameworks) {
+        $appCore = @($appFrameworks | Where-Object { $_.name -eq 'Microsoft.NETCore.App' })
+        if ($appCore.Count -ne 1) { $problems.Add('Ohanami.App.runtimeconfig.json の includedFrameworks に Microsoft.NETCore.App が 1 つでない') }
+        elseif ($appCore[0].version -ne $embedderFrameworks[0].version) { $problems.Add("子とアプリで Microsoft.NETCore.App の版が違う(アプリ $($appCore[0].version)、子 $($embedderFrameworks[0].version))") }
+    }
+}
+
 if ($problems.Count -gt 0) {
     $problems | ForEach-Object { Write-Host "   NG: $_" -ForegroundColor Red }
     throw "許可の表との突き合わせに失敗した($($problems.Count) 件)。zip は作らない。同梱物を替えたときは、-ProposeTable で表の案を作って確かめる。"

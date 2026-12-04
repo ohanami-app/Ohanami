@@ -8,7 +8,7 @@
 
 - 友人に zip を渡したら、起動した VLM が、友人の PC の別のフォルダ(別の版の llama.cpp)の DLL を読んで、結果が変わった、あるいは動かなかった。
 - 配布物に、デバッグ用のファイル(pdb。作った PC のフォルダ名が入っている)が混ざっていて、ユーザー名が見える。
-- DLL が 1 つ足りないだけで、起動が止まる。開発機では、PATH にある CUDA Toolkit が足りない DLL を黙って補うので、気づけない(0015)。
+- DLL が 1 つ足りないだけで、起動が止まる。開発機では、OS や、ほかのソフトが入れた DLL が、足りない DLL を黙って補うので、気づけない(0044)。
 
 配布は、self-contained(.NET のランタイムを同梱して、利用者に .NET の導入を頼まない形)の zip を 1 個、GitHub Releases に置く。GitHub Releases は、1 ファイル 2GiB 未満である。
 開発のビルド(Debug)と配布で、ファイルの置き方が違うと、開発機で動いたことが、配布物で動く保証にならない。
@@ -17,17 +17,19 @@
 
 **開発のビルドも配布も、必要なネイティブの DLL を、アプリの exe と同じフォルダに平らに置く。**
 
-- ORT(ONNX Runtime)・DirectML(`DirectML.dll`。0055)・CUDA のランタイム(cudart・cuBLAS・cuBLASLt。llama-server が使う)・llama-server の一式(`llama-server.exe` と、その DLL。`ggml-cpu-*.dll` の 14 個は全部)を、ビルドが名前で 1 つずつ指定してコピーする(`build/OhanamiDirectML.targets`・`build/OhanamiCudaRuntime.targets`・`build/OhanamiLlamaServer.targets`)。1 つでも無ければビルドが失敗する。
+- ORT(ONNX Runtime)・DirectML(`DirectML.dll`。0055)・llama-server(Vulkan 版。0057)の一式(`llama-server.exe` と、その DLL。`ggml-cpu-*.dll` の 14 個は全部)・VC++ のランタイム(0044)を、ビルドが名前で 1 つずつ指定してコピーする(`build/OhanamiDirectML.targets`・`build/OhanamiLlamaServer.targets`・`build/OhanamiVcRuntime.targets`)。1 つでも無ければビルドが失敗する。
+- 画像の埋め込みの子プロセス `Ohanami.Embedder.exe`(0056)も、アプリの exe と同じフォルダに置く(`.dll`・`.deps.json`・`.runtimeconfig.json` を合わせた 4 ファイル)。子の出力は self-contained で、アプリと同じフォルダの .NET のランタイムを使う。
 - `ggml-cpu-*.dll` を全部入れるのは、どれが読まれるかが、利用者の CPU で決まるため(llama.cpp が起動時に CPU の命令を調べて選ぶ)。実行する PC の分だけには絞れない。
-- App は `llama-server.exe` を、アプリのフォルダから探す(`AppPaths`)。親のフォルダをたどって探さない。実行時に SHA-256 で確かめるのは `llama-server.exe` だけで、隣の DLL は確かめないので、親のどこかにある別の一式を拾わないようにする。環境変数 `OHANAMI_RUNTIME_DIR` を付けたときだけ、別の場所(`llama.cpp\b12110\llama-server.exe`)を使う(手元の確認・テスト用)。
+- App は `llama-server.exe` を、アプリのフォルダから探す(`AppPaths`)。親のフォルダをたどって探さない。実行時に SHA-256 で確かめるのは `llama-server.exe` だけで、隣の DLL は確かめないので、親のどこかにある別の一式を拾わないようにする。環境変数 `OHANAMI_RUNTIME_DIR` を付けたときだけ、別の場所(`llama.cpp\b12110-vulkan\llama-server.exe`)を使う(手元の確認・テスト用)。
 - `SelfContained` は csproj に書かない(`false` のまま)。`true` と書くと、self-contained でないテストのプロジェクトが App を参照できず、ビルドが `NETSDK1151` で止まる。配布を作るときだけ、`dotnet publish -c Release -r win-x64 --self-contained true` と引数で指定する。
 
 **配布物に入ってよいファイルは、名前を 1 つずつ書いた許可の表(`tools/release/allowed-files.tsv`)で決める。**
 
-- 表の 1 行は、パス・SHA-256・出どころ。Ohanami 自身のビルドで作る 5 ファイル(`Ohanami.App.exe`・`.dll`・`.deps.json`・`.runtimeconfig.json`、`Ohanami.Core.dll`)だけ SHA-256 を書かない(ビルドのたびに変わる)。残りは、.NET のランタイム・NuGet のパッケージ・DirectML・CUDA・llama.cpp を含め、すべて SHA-256 を書く。
-- 手で動かす `tools/release/Publish-Release.ps1` が、publish → 出力のファイル名と表の突き合わせ(過不足があれば失敗)→ SHA-256 の突き合わせ → どのファイルにも、ビルドした PC のパス(ユーザーのフォルダ・リポジトリのルート・ユーザー名)が残っていないことの検査 → zip を作る → zip の SHA-256 を出す、の順に進む。1 つでも食い違えば止まり、zip は作らない。zip を GitHub に上げる操作は、この道具にはない。
+- 表の 1 行は、パス・SHA-256・出どころ。Ohanami 自身のビルドで作る 9 ファイル(アプリの `Ohanami.App.exe`・`.dll`・`.deps.json`・`.runtimeconfig.json` と `Ohanami.Core.dll`、子プロセスの `Ohanami.Embedder.exe`・`.dll`・`.deps.json`・`.runtimeconfig.json`)だけ SHA-256 を書かない(ビルドのたびに変わる)。残りは、.NET のランタイム・NuGet のパッケージ・DirectML・llama.cpp・VC++ のランタイムを含め、すべて SHA-256 を書く。
+- 手で動かす `tools/release/Publish-Release.ps1` が、publish → 出力のファイル名と表の突き合わせ(過不足があれば失敗)→ SHA-256 の突き合わせ → 子プロセスが利用者の PC の .NET に頼らないことの確かめ(下)→ どのファイルにも、ビルドした PC のパス(ユーザーのフォルダ・リポジトリのルート・ユーザー名)が残っていないことの検査 → zip を作る → zip の SHA-256 を出す、の順に進む。1 つでも食い違えば止まり、zip は作らない。zip を GitHub に上げる操作は、この道具にはない。
 - 同梱する第三者のバイナリの SHA-256 は、実行時には確かめず、配布物を作るときに表と突き合わせる。`llama-server.exe` だけは、実行時(0020)にも確かめる。表の `llama-server.exe` の SHA-256 は、実行時に確かめる定数(`VlmCatalog.LlamaServerExeSha256`)と同じである。
-- 配布に要らないものは、publish の出力から外す(`build/OhanamiPublish.targets`): pdb(Ohanami 自身のものと `libSkiaSharp.pdb`)、`onnxruntime*.lib`、`onnxruntime_providers_tensorrt.dll`。
+- 子プロセスの確かめ: `Ohanami.Embedder.runtimeconfig.json` が、`includedFrameworks`(同梱のランタイムを使う印)を持ち、`framework`(利用者の PC の .NET を探す印)を持たないこと。`includedFrameworks` が `Microsoft.NETCore.App` だけであること(WPF の部品が載っていないこと)。その版が、アプリの `Ohanami.App.runtimeconfig.json` と同じであること。ビルドの設定を替えて子が self-contained でなくなっても、表の行は変わらないので、この確かめが要る。
+- 配布に要らないものは、publish の出力から外す(`build/OhanamiPublish.targets`): pdb(Ohanami 自身のものと `libSkiaSharp.pdb`)と `onnxruntime.lib`。
 - ビルドが置くもの・実行時の検査・表の三者が、同じ集合を指すことは、テスト(`DistributionLayoutTests`)が、publish を回さずに見張る。
 
 ## 検討した案
@@ -44,16 +46,16 @@
 
 ## 根拠
 
-開発機で、publish(Release・win-x64・self-contained。pdb・lib・TensorRT を外した形)を測った。次の大きさと内訳は、画像側が CUDA EP と cuDNN だったときの値である。DirectML に替えたあと(cuDNN の約 488MiB と、ORT の CUDA 版の DLL が減り、`DirectML.dll` が増える)の大きさは、測っていない(未測定)。
+開発機で、publish(Release・win-x64・self-contained。pdb・lib を外した形)を測った。大きさはファイルの大きさの合計で、手元の画像やデータには依らない。
 
 | 項目 | 値 |
 |---|---|
-| ファイル数 | 445(直下 289 + 言語別のリソースのフォルダ 13 個 × 12) |
-| 展開後の大きさ | 1,568.1MiB |
-| zip(圧縮は最適)の大きさ | 1,142,601,560 バイト(1,089.7MiB)。2GiB の上限まで、約 0.9GiB の余裕 |
+| ファイル数 | 469(直下 292 + 言語別のリソースのフォルダ 13 個 × 12 + `licenses/` 21) |
+| 展開後の大きさ | 277.2MiB |
+| zip(圧縮は最適)の大きさ | 121,534,714 バイト(115.9MiB)。2GiB の上限まで、約 1.9GiB の余裕 |
 
-内訳(MiB): .NET のランタイム 140.2(398 ファイル)/ CUDA の cuBLAS・cuBLASLt・cudart 522.8 / cuDNN 488.2 / ORT 204.6 / llama.cpp 196.3(23 ファイル)/ Skia 12.8 / SQLite 2.0 / Ohanami 1.0。
-ReadyToRun にしても、ファイル数は 445 のまま、約 5MiB 増えるだけだった。フレームワークの部品は、元から事前に機械語へ変換してあり、効くのは Ohanami と NuGet のマネージドの部品だけである。
+内訳(MiB): .NET のランタイム 140.2(398 ファイル)/ llama.cpp 84.7(23 ファイル)/ DirectML 17.7 / ORT 16.5 / Skia 12.8 / SQLite 2.0 / Ohanami 1.7(9 ファイル)/ VC++ のランタイム 0.8 / リポジトリの文書とデータ削除の道具 0.7(25 ファイル)。
+次の ReadyToRun の測定は、画像側が CUDA EP だったときの publish で行った。ReadyToRun にしても、ファイル数は変わらず、約 5MiB 増えるだけだった。フレームワークの部品は、元から事前に機械語へ変換してあり、効くのは Ohanami と NuGet のマネージドの部品だけである。
 起動の時間は、publish の出力の `Ohanami.App.exe` を起動して、メイン窓が出るまで(プロセスを始めてから、最初の窓ができるまで)を測った。データは空の一時フォルダ、モデルは空のフォルダを指す(モデルが無いので、窓が出たあとに、準備できていない表示になる。そこまでは数えない)。ReadyToRun の有無を交互に 12 回ずつ(最初の 1 回は数えない)測ると、次のとおり。
 
 | 項目 | ReadyToRun なし | ReadyToRun あり |
@@ -66,8 +68,7 @@ ReadyToRun にしても、ファイル数は 445 のまま、約 5MiB 増える�
 置き方を確かめた。
 
 - 実物の llama-server とモデルで、`RealLlamaServerTests` の 5 件が、開発のビルドの出力のフォルダと、publish の出力のフォルダの、どちらでも通った。
-- PATH から CUDA を外した(`System32` と `Windows` だけにした)状態で、publish の出力の `llama-server.exe --list-devices` が、GPU を見つけた。同梱の DLL だけで足りる。
-- GPU の画像エンコーダのテスト(`GpuEncoderTests`)が、CUDA EP のとき、cuDNN の 7 個だけを置いた状態で通った。DirectML のときは、アプリのフォルダの `DirectML.dll`(1.15.4)が読まれることを、同じテストが確かめる(0055)。
+- GPU の画像エンコーダのテスト(`GpuEncoderTests`)が、アプリのフォルダの `DirectML.dll`(1.15.4)が読まれることを確かめる(0055)。
 - 許可の表を、わざと壊して(1 行を消す・SHA-256 を替える・無いファイルの行を足す)突き合わせると、3 件とも失敗し、終了コード 1 で止まった。
 
 ## 結果
@@ -75,7 +76,7 @@ ReadyToRun にしても、ファイル数は 445 のまま、約 5MiB 増える�
 - 開発のビルドで動いた置き方が、そのまま配布物になる。VC++ のランタイムの DLL も、同じ置き方で同梱する(0044)。
 - 配布物に、pdb・lib・開発機の物が混ざると、zip を作る前に止まる。
 - .NET の SDK・NuGet のパッケージ・同梱するバイナリを替えると、突き合わせが失敗する(意図どおり)。`-ProposeTable` で、実際の出力から表の案を作り、差分を目で確かめて、表を手で置き換える。
-- 展開後の約 1.5GiB(CUDA EP のときの測定)のうち、約 2/3 は NVIDIA の DLL(cuBLAS・cuDNN)だった。cuDNN は外したので、残る NVIDIA の DLL は、llama-server が使う cudart・cuBLAS・cuBLASLt だけである。
+- 展開後は約 277MiB、zip は約 116MiB である。NVIDIA の DLL は入らない(0055・0057)。
 - ReadyToRun は使わない(窓が出るまでの時間が変わらず、約 5MiB 増える)。
 - この配布物で、窓が出ること(モデルが無い状態)までは確かめた。モデルがある状態での通しの確認(検索・VLM の処理)は、配布の形では行っていない。
 
