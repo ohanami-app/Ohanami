@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ohanami.Core\Ohanami.Core.csproj" />
+    <!-- 画像の埋め込みの子プロセス(ADR 0056)。アプリの exe の隣に、Ohanami.Embedder.exe と、その実行設定・依存の一覧が並ぶ。コードは呼ばない(起動するだけ) -->
+    <ProjectReference Include="..\Ohanami.Embedder\Ohanami.Embedder.csproj" />
   </ItemGroup>
 
   <!-- テスト(tests/Ohanami.App.Tests)から、internal の部品(AppPaths、FileCoreLog、ThumbnailLoader など)を直接確かめる -->

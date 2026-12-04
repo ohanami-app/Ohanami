@@ -130,6 +130,17 @@ internal static class ProcessingWords
         ? $"{StageName(JobKind.Vlm)}のインデックス作成の準備中… (VLM のモデルの確認と起動です。読み込みに数十秒かかります)"
         : $"{StageName(JobKind.Embed)}のインデックス作成の準備中… (GPU の動作確認です)";
 
+    /// <summary>
+    /// 立て直し中の行(作る側の文。ADR 0038)。処理が異常で止まり、子プロセスを止めて、しばらく待ってからやり直している間。
+    /// 左パネルの短い行は先頭の約 264 ピクセルしか見えないので、何をしているかを頭に置く。待つ秒数は書かない(数字が変わるたびに行が動く)。
+    /// </summary>
+    public static string RecoveringLine(JobKind? job) => job == JobKind.Vlm
+        ? $"VLM の処理プログラムを立て直しています… ({StageName(JobKind.Vlm)}のインデックス作成。少し待ってやり直します)"
+        : $"GPU の処理を立て直しています… ({StageName(JobKind.Embed)}のインデックス作成。少し待ってやり直します)";
+
+    /// <summary>立て直しの行に続く、直前の異常の理由の頭(理由が続く)。</summary>
+    public const string RecoveringReasonPrefix = "直前の異常: ";
+
     /// <summary>準備できなかった行の頭(理由が続く。作る側の文。ADR 0038)。知らないジョブは「インデックス作成」。</summary>
     public static string PrepareFailedPrefix(JobKind? job) => job is { } j
         ? $"{StageName(j)}のインデックスを準備できませんでした: "

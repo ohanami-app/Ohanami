@@ -98,4 +98,14 @@ public sealed class RuntimeSettingsTests
         using JsonDocument doc = JsonDocument.Parse(RuntimeInfo.RuntimeJson(null, RuntimeInfo.DmlExecutionProvider, null, Gpu with { DriverVersion = null }));
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("gpu").GetProperty("driver_version").ValueKind);
     }
+
+    [Fact]
+    public void Runtime_json_records_the_child_protocol_when_the_embedding_ran_in_a_child_process_and_null_otherwise()
+    {
+        using JsonDocument inProcess = JsonDocument.Parse(RuntimeInfo.RuntimeJson(null, RuntimeInfo.DmlExecutionProvider));
+        Assert.Equal(JsonValueKind.Null, inProcess.RootElement.GetProperty("embed_child").ValueKind);
+
+        using JsonDocument child = JsonDocument.Parse(RuntimeInfo.RuntimeJson(null, RuntimeInfo.DmlExecutionProvider, null, null, childProtocol: 1));
+        Assert.Equal(1, child.RootElement.GetProperty("embed_child").GetProperty("protocol").GetInt32());
+    }
 }

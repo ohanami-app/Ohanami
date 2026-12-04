@@ -94,7 +94,7 @@ internal static class SleepCheckLogic
     public const string EmbedFailed = "埋め込みに失敗した";
     public const string TwiceInARow = "2 回続けた";
     public const string ResumeNotified = "スリープからの復帰の通知を受けた";
-    public const string SessionRecreated = "セッションを作り直した";
+    public const string SessionRecreated = Ohanami.Core.Embedding.Child.ChildEmbedder.RestartedLogHead;   // 子のログの文と、同じ定数(文言を変えると、数えなくなるのを防ぐ)
 
     /// <summary>OCR の番号の一致の下限(これ未満は注意。OCR の誤読で 1〜2 枚外れることがある)。</summary>
     public const double OcrMatchMinimum = 0.9;
@@ -390,14 +390,14 @@ internal static class SleepCheckLogic
         }
     }
 
-    /// <summary>ORT のセッションの作り直し(復帰後の最初の Run の失敗からの回復)。情報(作り直しが無いこと = 復帰後の最初の Run が成功、も正常)。</summary>
+    /// <summary>画像の埋め込みの子プロセスの起こし直し(復帰後の最初の Run の失敗からの回復。ADR 0056)。情報(作り直しが無いこと = 復帰後の最初の Run が成功、も正常)。</summary>
     private static SleepCheck SessionRecreation(SleepSnapshot s, IReadOnlyList<SleepPeriod> related)
     {
-        const string name = "ORT のセッションの作り直し(情報)";
+        const string name = "ORT の子の起こし直し(情報)";
         DateTimeOffset since = related.Count > 0 ? related[0].Start : s.From;
         List<SleepLogLine> lines = s.Log.Where(l => l.Time >= since && l.Message.Contains(SessionRecreated, StringComparison.Ordinal)).ToList();
         return lines.Count == 0
-            ? new SleepCheck(name, SleepVerdict.Info, "作り直しは無かった(復帰後の最初の Run は成功した)")
+            ? new SleepCheck(name, SleepVerdict.Info, "起こし直しは無かった(復帰後の最初の Run は成功した)")
             : new SleepCheck(name, SleepVerdict.Info, $"{N(lines.Count)} 回: " + string.Join(" / ", lines.Take(3).Select(l => T(l.Time) + " " + Summarize(l.Message))));
     }
 
@@ -405,7 +405,7 @@ internal static class SleepCheckLogic
     {
         int n = s.Log.Count(l => l.Message.Contains(EmbedFailed, StringComparison.Ordinal));
         return new SleepCheck("ORT: 埋め込みの失敗のログがない", n == 0 ? SleepVerdict.Pass : SleepVerdict.Fail,
-            n == 0 ? "なし(復帰後の最初の Run が失敗しても、作り直して成功すれば、ここには出ない。作り直しは次の項目で見る)" : $"{N(n)} 行");
+            n == 0 ? "なし(復帰後の最初の Run が失敗しても、起こし直して成功すれば、ここには出ない。起こし直しは次の項目で見る)" : $"{N(n)} 行");
     }
 
     // ------------------------------------------------------------------ スリープ(読み込み中)

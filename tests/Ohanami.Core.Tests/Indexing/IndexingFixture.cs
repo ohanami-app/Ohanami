@@ -71,22 +71,43 @@ internal sealed class FakeEmbedder : IImageEmbedder
 
     public IReadOnlyDictionary<string, string>? ExecutionSettings => _owner.Settings;
 
-    /// <summary>テストが、作り直したことにする(本物は <c>Siglip2ImageEncoder</c> が数える)。</summary>
-    public int RecreateCount { get; set; }
+    public int? ChildProtocol => _owner.ChildProtocol;
 
-    public string? LastRecreateReason { get; set; }
+    /// <summary>偽の子が動いているか。<see cref="StopAsync"/> で false、<see cref="RestartAsync"/> で true。</summary>
+    public bool IsAlive { get; private set; } = true;
+
+    public int StopCount { get; private set; }
+
+    public int RestartCount { get; private set; }
 
     public bool Disposed { get; private set; }
 
-    public float[] Embed(float[] chwTensor)
+    public Task<float[]> EmbedAsync(float[] chwTensor, string imageHash, CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(Disposed, this);
+        if (!IsAlive) throw new EmbedAnomalyException("偽の子が動いていない(テスト)");
         int index = Interlocked.Increment(ref _owner.EmbedCountField);
         _owner.OnEmbed?.Invoke(index);
-        if (_owner.EmbedBehavior is not null) return _owner.EmbedBehavior(index, chwTensor);
+        if (_owner.EmbedBehavior is not null) return Task.FromResult(_owner.EmbedBehavior(index, chwTensor));
         var v = new float[1152];
         v[(int)chwTensor[0]] = 1f;
-        return v;
+        return Task.FromResult(v);
+    }
+
+    public Task StopAsync()
+    {
+        IsAlive = false;
+        StopCount++;
+        return Task.CompletedTask;
+    }
+
+    public Task RestartAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        RestartCount++;
+        if (_owner.RestartFailure is { } failure) throw failure;
+        IsAlive = true;
+        return Task.CompletedTask;
     }
 
     public void Dispose()
@@ -132,6 +153,12 @@ internal sealed class FakeEmbedderFactory : IImageEmbedderFactory
     /// <summary>エンコーダが報告する GPU(runs.runtime_json の gpu に入る)。</summary>
     public SelectedGpu? Gpu { get; set; }
 
+    /// <summary>エンコーダが報告する、子の取り決めの版(runs.runtime_json の embed_child に入る)。</summary>
+    public int? ChildProtocol { get; set; }
+
+    /// <summary>非 null なら、起こし直しのたびに投げる(違う環境の子・起こせない子)。</summary>
+    public Exception? RestartFailure { get; set; }
+
     public SelfCheckReport? Report { get; set; } = new(
         true, "1.24.4-fake",
         [new LoadedModule("DirectML.dll", @"C:pp\DirectML.dll", "1.15.4"), new LoadedModule("onnxruntime.dll", @"C:pp\onnxruntime.dll", "1.24.4")],
@@ -162,9 +189,12 @@ internal sealed class IndexingFixture : IDisposable
     public Indexer Indexer { get; }
     public List<(string Hash, float[] Vector)> Embedded { get; } = [];
 
-    public IndexingFixture()
+    /// <summary>テストでは待たない(待ちの長さは EmbedRunner の異常のテストが、自分の値で確かめる)。</summary>
+    public static EmbedBackoff NoWait { get; } = new(TimeSpan.Zero, TimeSpan.Zero, 3);
+
+    public IndexingFixture(EmbedBackoff? backoff = null)
     {
-        Runner = new EmbedRunner(Scan.Db, Factory, Preprocessor, Scan.Time, Log, (hash, vector) => { lock (Embedded) Embedded.Add((hash, vector)); });
+        Runner = new EmbedRunner(Scan.Db, Factory, Preprocessor, Scan.Time, Log, (hash, vector) => { lock (Embedded) Embedded.Add((hash, vector)); }, backoff ?? NoWait);
         Indexer = new Indexer(Scan.Db, Scan.Scanner, [Runner], Scan.Time, "test-1.0", Log);
     }
 

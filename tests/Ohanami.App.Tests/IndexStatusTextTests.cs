@@ -125,6 +125,24 @@ public sealed class IndexStatusTextTests
     }
 
     [Fact]
+    public void A_recovering_engine_says_what_is_being_redone_and_keeps_the_reason_out_of_the_short_row()
+    {
+        var recovering = new EngineStatus(EnginePhase.Recovering, "子の要求が 60 秒以内に返らなかった。子を止めた", null);
+
+        string embed = IndexStatusText.Build(State(IndexRunState.Running, JobKind.Embed, engine: recovering));
+        Assert.Contains("GPU の処理を立て直しています…", embed, StringComparison.Ordinal);
+        Assert.Contains("特徴ベクトル検索のインデックス作成", embed, StringComparison.Ordinal);
+        Assert.Contains("直前の異常: 子の要求が", embed, StringComparison.Ordinal);
+        Assert.Contains("VLM の処理プログラムを立て直しています…", IndexStatusText.Build(State(IndexRunState.Running, JobKind.Vlm, engine: recovering)), StringComparison.Ordinal);
+
+        IndexRows rows = IndexStatusText.BuildRows(State(IndexRunState.Running, JobKind.Embed, engine: recovering));
+        Assert.StartsWith("GPU の処理を立て直しています…", rows.Note, StringComparison.Ordinal);      // 理由は、全文(ヒント)にだけ出る
+        Assert.DoesNotContain("直前の異常", rows.Note, StringComparison.Ordinal);
+        Assert.Contains("直前の異常", rows.NoteFull, StringComparison.Ordinal);
+        Assert.DoesNotContain("待機中", rows.State, StringComparison.Ordinal);                         // 「待機中」は新しい画像を待つ状態。立て直しの待ちとは別
+    }
+
+    [Fact]
     public void Skipped_images_and_the_last_error_are_shown_and_an_empty_state_is_empty()
     {
         string text = IndexStatusText.Build(State(skipped: 3, error: "HTTP 500"));

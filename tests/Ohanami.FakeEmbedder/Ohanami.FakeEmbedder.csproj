@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- テスト用の偽の画像の埋め込みの子(ADR 0056)。実物(Ohanami.Embedder)と同じ引数・同じパイプの取り決めで動き、GPU もモデルも使わずに、
+       環境変数 OHANAMI_FAKE_EMBEDDER が指定する動き(落ちる・黙る・壊れた答えを返す・遅い・違うあいさつ…)をする。
+       取り決め(Protocol.cs)はソースのまま取り込み、親(EmbedChildProcess)との読み書きを、製品と同じ実装で確かめる。Core は参照しない。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Ohanami.FakeEmbedder</AssemblyName>
+    <RootNamespace>Ohanami.FakeEmbedder</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Ohanami.Core\Embedding\Child\Protocol.cs" Link="Protocol.cs" />
+  </ItemGroup>
+
+</Project>

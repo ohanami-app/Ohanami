@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Ohanami.Core.Embedding;
+using Ohanami.Core.Indexing;
 using Ohanami.Core.Tests.Data;
 using Ohanami.Core.Tests.Scanning;
 using Xunit;
@@ -146,14 +147,14 @@ public sealed class IndexerTests : IDisposable
     {
         await _fx.AddImagesAsync(4);
         _fx.Factory.EmbedBehavior = (index, tensor) =>
-            index == 2 ? throw new ImageRunException("run が失敗(テスト)", new InvalidOperationException()) : DefaultVector(tensor);
+            index is 2 or 3 ? throw new EmbedAnomalyException("子が応答しない(テスト)") : DefaultVector(tensor);   // 2 枚目は、1 回目も やり直しも異常
 
         await _fx.Indexer.StartAsync(Embed, Ct);
 
         Assert.Equal(IndexRunState.Waiting, _fx.Indexer.State.Run);
         Assert.Equal(new StageSummary(Stage.Embed, 0, 3, 1, 0), _fx.Summary());
         Assert.Equal(3, _fx.Count("SELECT count(*) FROM image_vectors")); // 失敗した画像のベクトルは作らない
-        Assert.Contains("埋め込みに失敗した", _fx.Scan.Text("SELECT error FROM stage_status WHERE status = 'failed'")!);
+        Assert.Contains("子プロセスの異常で埋め込めなかった", _fx.Scan.Text("SELECT error FROM stage_status WHERE status = 'failed'")!);
         Assert.Equal(1, _fx.Count("SELECT attempts FROM stage_status WHERE status = 'failed'"));
         Assert.Equal(4, _fx.Count("SELECT count(*) FROM images WHERE width IS NOT NULL")); // 幅・高さは失敗した画像にも入る
     }
@@ -164,8 +165,8 @@ public sealed class IndexerTests : IDisposable
         await _fx.AddImagesAsync(3);
         _fx.Factory.EmbedBehavior = (index, tensor) => index switch
         {
-            1 => throw new InvalidDataException("ノルムが不正(テスト)"),
-            2 => NonFinite(),
+            1 or 2 => throw new EmbedAnomalyException("子が応答しない(テスト)"),
+            3 => NonFinite(),
             _ => DefaultVector(tensor),
         };
 
@@ -587,12 +588,12 @@ public sealed class IndexerTests : IDisposable
     {
         await _fx.AddImagesAsync(3);
         _fx.Factory.EmbedBehavior = (index, tensor) =>
-            index == 1 ? throw new ImageRunException("失敗(テスト)", new InvalidOperationException()) : DefaultVector(tensor);
+            index is 1 or 2 ? throw new EmbedAnomalyException("子が応答しない(テスト)") : DefaultVector(tensor);
         await _fx.Indexer.StartAsync(Embed, Ct);
         Assert.Equal(new StageSummary(Stage.Embed, 0, 2, 1, 0), _fx.Summary());
 
         await _fx.Indexer.StartAsync(Embed, Ct); // 失敗は自動では再試行しない
-        Assert.Equal(3, _fx.Factory.EmbedCount);
+        Assert.Equal(4, _fx.Factory.EmbedCount);
 
         await _fx.Indexer.RetryFailedAsync(JobKind.Embed, Ct);
         Assert.Equal(new StageSummary(Stage.Embed, 1, 2, 0, 0), _fx.Summary());

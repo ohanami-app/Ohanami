@@ -121,6 +121,15 @@ internal static class NativeSelfCheck
             && fileVersion[expected.Length] is '+' or '.';
     }
 
+    /// <summary>
+    /// アプリのフォルダに置いた DirectML.dll の版の検査(純粋な関数。セッションを作る前に行う)。<paramref name="fileVersion"/> は、置いたファイルの版(読めなければ null)。
+    /// 合えば true。理由: 版の違う DirectML.dll(たとえば Windows の System32 の物をコピーした)を置くと、ORT のセッション初期化が、版の比較より前に、
+    /// 読み込みの失敗の例外(HRESULT 80070715)で落ちる。その文は ORT の内部の文のままになるので、読み込む前に、置いた物の版で止める。
+    /// 読み込まれたあとの比較(<see cref="Evaluate"/>)は、そのまま残す(置いた物と、実際に読まれた物が同じことの確認)。
+    /// </summary>
+    public static bool PlacedDirectMLVersionIsExpected(string? fileVersion, string expected = ExpectedDirectMLVersion)
+        => fileVersion is not null && DirectMLVersionMatches(fileVersion, expected);
+
     /// <summary>報告の一覧に載せる名前か(directml* / onnxruntime* / msvcp140* / vcruntime140*)。</summary>
     public static bool IsReported(string moduleName) => StartsWithAny(moduleName, ReportedPrefixes);
 

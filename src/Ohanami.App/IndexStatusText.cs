@@ -115,6 +115,11 @@ internal static class IndexStatusText
         }
         if (vlmMissing.Count > 0) notes.Add((ProcessingWords.ModelNotFetchedNote(JobKind.Vlm), ProcessingWords.ModelNotFetchedHint(JobKind.Vlm, vlmMissing)));
         if (s.Engine.Phase == EnginePhase.Checking) notes.Add(Same(ProcessingWords.PreparingLine(s.CurrentJob)));
+        if (s.Engine.Phase == EnginePhase.Recovering)
+        {
+            string line = ProcessingWords.RecoveringLine(s.CurrentJob);
+            notes.Add((line, s.Engine.Message is { Length: > 0 } why ? line + '\n' + ProcessingWords.RecoveringReasonPrefix + UiText.Plain(why) : line));
+        }
         if (s.Scan is { } scan)
             notes.Add(Same(string.Create(CultureInfo.InvariantCulture, $"スキャン中: {scan.FilesSeen} 枚を確認しました (内容の確認 {scan.Hashed}、新規 {scan.Added}、変更 {scan.Changed})")));
         if (s.Run == IndexRunState.Running && s.CurrentPath is { } cp) notes.Add(Same(Path.GetFileName(cp)));
@@ -194,6 +199,11 @@ internal static class IndexStatusText
         // 準備の状態(Engine)。特徴ベクトル検索の段階なら GPU とモデルの自己検査、全文検索の段階なら VLM の処理プログラムの検証・起動と読み込み。
         // **作る側の文**(ADR 0038): 「…のインデックス作成の準備中」「…のインデックスを準備できなかった」と言う(「特徴ベクトル検索の準備中」だと、検索が使えない話に読める)
         if (s.Engine.Phase == EnginePhase.Checking) sb.Append(ProcessingWords.PreparingLine(s.CurrentJob)).Append('\n');
+        if (s.Engine.Phase == EnginePhase.Recovering)
+        {
+            sb.Append(ProcessingWords.RecoveringLine(s.CurrentJob)).Append('\n');
+            if (s.Engine.Message is { Length: > 0 } why) sb.Append(ProcessingWords.RecoveringReasonPrefix).Append(UiText.Plain(why)).Append('\n');
+        }
         if (s.Engine.Phase == EnginePhase.Failed) sb.Append(ProcessingWords.PrepareFailedPrefix(s.CurrentJob)).Append(UiText.Plain(s.Engine.Message)).Append('\n');
 
         if (UnavailableFiles(s, JobKind.Vlm) is { Count: > 0 } vlmMissing) sb.Append(ProcessingWords.ModelNotFetchedHint(JobKind.Vlm, vlmMissing)).Append('\n');

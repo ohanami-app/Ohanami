@@ -95,23 +95,39 @@ internal static class NativeRuntime
 
     /// <summary>
     /// GPU のセッションを作る前の事前検査: <see cref="NativeSelfCheck.RequiredFiles"/> がすべてアプリのディレクトリにあることを確かめる。
-    /// 足りなければ、足りないファイル名を挙げて <see cref="NativeRuntimeException"/>。
-    /// DirectML.dll が無いと、ORT は System32 の物を黙って読むため、ORT を呼ぶ前に止める。
+    /// 足りなければ、足りないファイル名を挙げて <see cref="NativeRuntimeException"/>(<see cref="NativeFailureKind.FilesMissing"/>)。
+    /// 置いてある DirectML.dll の版が同梱の版(<see cref="NativeSelfCheck.ExpectedDirectMLVersion"/>)と違う・読めないときも同じ。
+    /// DirectML.dll が無いと、ORT は System32 の物を黙って読み、版の違う物を置くと、ORT のセッション初期化が読み込みの失敗の例外で落ちるため、ORT を呼ぶ前に止める。
+    /// 例外の文は利用者向け(画面にそのまま出る。<see cref="NativeFailure"/>)。完全なパスは、<paramref name="log"/> にだけ書く。
     /// </summary>
-    public static void VerifyRequiredFiles(string nativeDirectory)
+    public static void VerifyRequiredFiles(string nativeDirectory, ICoreLog? log = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(nativeDirectory);
         string full = Path.GetFullPath(nativeDirectory);
-        if (!Directory.Exists(full)) throw new NativeRuntimeException($"ネイティブ DLL のディレクトリが無い: {full}");
+        if (!Directory.Exists(full))
+        {
+            log?.Warning($"アプリのフォルダが無い: {full}");
+            throw new NativeRuntimeException(NativeFailure.RequiredFilesMissingMessage([]), NativeFailureKind.FilesMissing);
+        }
 
         var names = new List<string>();
         foreach (string file in Directory.EnumerateFiles(full, "*.dll", SearchOption.TopDirectoryOnly)) names.Add(Path.GetFileName(file));
         IReadOnlyList<string> missing = NativeSelfCheck.FindMissingFiles(names);
         if (missing.Count > 0)
         {
-            throw new NativeRuntimeException(
-                $"アプリのディレクトリ({full})に、GPU の実行に必要な DLL が無い: {string.Join(", ", missing)}。" +
-                "Windows に入っている DirectML.dll で動いてしまうことがあるが、同梱の漏れとして扱う(Windows の版によって動作が変わる)。");
+            log?.Warning($"アプリのフォルダ({full})に、GPU の実行に必要な DLL が無い: {string.Join(", ", missing)}。" +
+                "Windows に入っている DirectML.dll で動いてしまうことがあるが、同梱の漏れとして扱う(Windows の版によって動作が変わる)");
+            throw new NativeRuntimeException(NativeFailure.RequiredFilesMissingMessage(missing), NativeFailureKind.FilesMissing);
+        }
+
+        string directMl = Path.Combine(full, NativeSelfCheck.DirectMLFileName);
+        string? found = null;
+        try { found = FileVersionInfo.GetVersionInfo(directMl).FileVersion; }
+        catch (Exception e) when (e is IOException or FileNotFoundException or UnauthorizedAccessException) { /* 読めなければ null のまま(版を読めない扱いで止める) */ }
+        if (!NativeSelfCheck.PlacedDirectMLVersionIsExpected(found))
+        {
+            log?.Warning($"アプリのフォルダの {NativeSelfCheck.DirectMLFileName}({directMl})の版が同梱の版と違う: {found ?? "(読めない)"}(同梱の版は {NativeSelfCheck.ExpectedDirectMLVersion})");
+            throw new NativeRuntimeException(NativeFailure.DirectMlVersionMessage(found, NativeSelfCheck.ExpectedDirectMLVersion), NativeFailureKind.FilesMissing);
         }
     }
 

@@ -110,19 +110,20 @@ public sealed class SleepCheckTests
     }
 
     [Fact]
-    public void The_ort_session_recreation_is_reported_as_information_with_its_reason()
+    public void The_embed_child_restart_is_reported_as_information()
     {
         SleepSnapshot none = Snap(sleeps: [Sleep(100, 60)], runs: [new SleepRunRow(1, "embed", At(0), At(300))], embedDone: [10, 20, 30, 170, 180, 190, 200, 210, 220, 230]);
-        SleepSnapshot recreated = none with { Log = [Log(165, "画像のセッションを作り直した(Run の失敗から。累計 1 回。理由: CUDA error: unknown error)")] };
+        // 子が実際に書く文を使う(文言が変わると、数えなくなる。この検査は子のログを読む)
+        SleepSnapshot recreated = none with { Log = [Log(165, Ohanami.Core.Embedding.Child.ChildEmbedder.RestartedLogMessage)] };
 
-        SleepCheck a = Find(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, none), "ORT のセッションの作り直し");
-        SleepCheck b = Find(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, recreated), "ORT のセッションの作り直し");
+        SleepCheck a = Find(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, none), "ORT の子の起こし直し");
+        SleepCheck b = Find(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, recreated), "ORT の子の起こし直し");
 
         Assert.Equal(SleepVerdict.Info, a.Verdict);
-        Assert.Contains("作り直しは無かった", a.Detail, StringComparison.Ordinal);
+        Assert.Contains("起こし直しは無かった", a.Detail, StringComparison.Ordinal);
         Assert.Equal(SleepVerdict.Info, b.Verdict);
-        Assert.Contains("CUDA error: unknown error", b.Detail, StringComparison.Ordinal);
-        Assert.Equal(SleepVerdict.Pass, SleepCheckLogic.Overall(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, recreated)));   // 作り直して成功したなら、不合格でも注意でもない
+        Assert.Contains("環境は最初の子と同じ", b.Detail, StringComparison.Ordinal);
+        Assert.Equal(SleepVerdict.Pass, SleepCheckLogic.Overall(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, recreated)));   // 起こし直して成功したなら、不合格でも注意でもない
     }
 
     [Fact]

@@ -109,6 +109,22 @@ internal static class NativeFailure
         return $"{FilesMissingAction} ({what}{detail})";
     }
 
+    /// <summary>セッションを作る前の検査で、必要な DLL がアプリのフォルダに無かったときの文(完全なパスは、ログにだけ書く)。</summary>
+    public static string RequiredFilesMissingMessage(IReadOnlyList<string> missing)
+    {
+        ArgumentNullException.ThrowIfNull(missing);
+        string detail = missing.Count > 0 ? $"足りないファイル: {string.Join("、", missing)}" : "アプリのフォルダが見つかりません";
+        return $"{FilesMissingAction} ({detail})";
+    }
+
+    /// <summary>セッションを作る前の検査で、アプリのフォルダの DirectML.dll の版が同梱の版と違った(読めなかった)ときの文。<paramref name="found"/> は読めた版(読めなければ null)。</summary>
+    public static string DirectMlVersionMessage(string? found, string expected)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expected);
+        string what = found is null ? "DirectML.dll の版を読めませんでした" : $"DirectML.dll の版が違います: {found}";
+        return $"{FilesMissingAction} ({what}。必要な版: {expected})";
+    }
+
     /// <summary>
     /// llama-server が DLL を読めずに終わったときの文(終了コード 0xC0000135)。「llama-server」の名前は、括弧の中に書かない: 画面の言い換え(<c>UiText.Plain</c>)が、
     /// 名前を「VLM の処理プログラム (llama-server)」に替えるとき、括弧が入れ子になるため。llama-server の名前は、ログ(警告の行)に残る。

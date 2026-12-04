@@ -30,7 +30,8 @@ public sealed class WritePlacesGuardTests
         (@"\bFileMode\.(Create|CreateNew|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b",
             ["ModelDownloader.cs", "LlamaServer.cs"],
             "書き込みで開く(ModelDownloader = モデルの .part。LlamaServer = logs\\llama-server-yyyyMMdd-HHmmss-fff.log)"),
-        (@"\bStreamWriter\b|\bFile\.CreateText\b", ["LlamaServer.cs"], "テキストのファイルへの書き込み(LlamaServer = logs\\llama-server-….log)"),
+        (@"\bStreamWriter\b|\bFile\.CreateText\b", ["LlamaServer.cs", "EmbedderMain.cs"],
+            "テキストの書き込み(LlamaServer = logs\\llama-server-….log。EmbedderMain = 子の標準出力と標準エラーを UTF-8 にする包み。ファイルには書かない)"),
         (@"\bDirectory\.(CreateDirectory|CreateSubdirectory)\b|\.CreateSubdirectory\(",
             ["FileCoreLog.cs", "SetupWindow.cs", "OhanamiDatabase.cs", "ModelDownloader.cs", "ThumbnailService.cs", "ChildProcessGuard.cs", "LlamaServer.cs"],
             "フォルダを作る(データの場所・logs・thumbs・models の下だけ。SetupWindow は、モデルのフォルダを作ってから開く。道具は、空になった既知のフォルダを消す)"),
@@ -45,7 +46,7 @@ public sealed class WritePlacesGuardTests
             [], "FileInfo・DirectoryInfo・Directory の移す・作る・書く(使うなら、書く物の名前と置き場を決めて、道具と ADR に足し、この表に許すファイルを足す)"),
         // FileInfo.CopyTo は、Span・Stream の CopyTo(メモリや別のストリームへの写し)と書き方が同じで、拾い分けられない。使うファイルを表で決める。
         // 表のファイルが、ファイルのコピーを足していないことは、レビューで見る
-        (@"\.CopyTo(Async)?\(", ["Siglip2Tokenizer.cs", "VectorTable.cs"], "CopyTo(Siglip2Tokenizer・VectorTable = メモリの Span の写し。ファイルのコピーではない)"),
+        (@"\.CopyTo(Async)?\(", ["Siglip2Tokenizer.cs", "VectorTable.cs", "Protocol.cs"], "CopyTo(Siglip2Tokenizer・VectorTable・Protocol = メモリの Span の写し。ファイルのコピーではない)"),
         // Win32 のファイル・フォルダの操作を、P/Invoke で直に呼ぶ(今は、どのファイルも呼んでいない)
         (@"(?<!Directory\.)\b(CreateFile|MoveFile|CopyFile|ReplaceFile|WriteFile|CreateHardLink|CreateSymbolicLink|CreateDirectory|SHFileOperation|SHCreateDirectory)(Ex|2|Transacted)?[AW]?\s*\(", [],
             "Win32 のファイル・フォルダの操作(P/Invoke)"),

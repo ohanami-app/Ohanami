@@ -25,18 +25,18 @@ Windows には、これを止める旗がある。エラーモードは、プロ
 
 | 出力の元 | 出る先 | 扱い | 止められない所 |
 |---|---|---|---|
-| ORT(`onnxruntime.dll`) | ETW | 止める。環境を作った直後と、セッションを作るたびに `DisableTelemetryEvents` を呼ぶ(`OrtSessions.EnsureEnv`) | 環境を作る瞬間に出る 4 種のイベントと、セッションを作ったあとの Run の途中で ETW のセッションが始まったときの再開 |
-| DirectML(`DirectML.dll`) | ETW(プロバイダー名 `Microsoft.Windows.AI.MachineLearning.Dml`) | ORT の `DisableTelemetryEvents` は ORT のプロバイダーの旗を切るだけで、これには効かなかった(実測は「根拠」)。止める手段は、見つけていない。止めずに、README に書く | 測った範囲では、GPU で動かす設定にした時点の `ProcessInfo` 1 件(中身は真偽値 1 つ)。ほかの出力は見えなかった |
-| アプリと子プロセスの、落ちたときの報告 | WER(Windows のイベントログ・手元のダンプ・Microsoft への報告) | 止める。アプリの `Main` の最初に、`SetErrorMode` で `SEM_NOGPFAULTERRORBOX` を 1 回だけ立て、戻さない(`WindowsErrorReporting.Disable`)。子は、この値を引き継ぐ。**効いたかどうかは、確かめていない** | アプリ自身のネイティブの落ち(UI のプロセスの中)も、Windows に記録が残らなくなる。落ちた場所(障害モジュールの名前とオフセット)が失われる。子が自分でエラーモードを書き換えれば、止まらない |
+| ORT(`onnxruntime.dll`) | ETW | 止める。環境を作った直後と、セッションを作るたびに `DisableTelemetryEvents` を呼ぶ(`OrtSessions.EnsureEnv`)。ORT は 2 つのプロセスに載る(アプリ本体は検索語の側の CPU、画像の埋め込みの子 `Ohanami.Embedder.exe` は画像の側の DirectML。0056)ので、どちらも同じ部品を通して止める | 環境を作る瞬間に出る 4 種のイベント(プロセスごとに出る。子は起こすたびに)と、セッションを作ったあとの Run の途中で ETW のセッションが始まったときの再開 |
+| DirectML(`DirectML.dll`。画像の埋め込みの子だけが読み込む) | ETW(プロバイダー名 `Microsoft.Windows.AI.MachineLearning.Dml`) | ORT の `DisableTelemetryEvents` は ORT のプロバイダーの旗を切るだけで、これには効かなかった(実測は「根拠」)。止める手段は、見つけていない。止めずに、README に書く | 測った範囲では、GPU で動かす設定にした時点の `ProcessInfo` 1 件(中身は真偽値 1 つ)。ほかの出力は見えなかった |
+| アプリと子プロセスの、落ちたときの報告 | WER(Windows のイベントログ・手元のダンプ・Microsoft への報告) | 止める。アプリの `Main` の最初に、`SetErrorMode` で `SEM_NOGPFAULTERRORBOX` を 1 回だけ立て、戻さない(`WindowsErrorReporting.Disable`)。子(`llama-server.exe`・`Ohanami.Embedder.exe`)は、この値を引き継ぐ。`Ohanami.Embedder.exe` は、自分の `Main` の最初でも呼ぶ**効いたかどうかは、確かめていない** | アプリ自身のネイティブの落ち(UI のプロセスの中)も、Windows に記録が残らなくなる。落ちた場所(障害モジュールの名前とオフセット)が失われる。子が自分でエラーモードを書き換えれば、止まらない |
 
 ORT の部分は、次のとおり。
 
-- ORT の環境とセッションは、`OrtSessions`(`src/Ohanami.Core/Embedding/OrtSessions.cs`)だけが作る。`EnsureEnv` が、環境を返すたびに `DisableTelemetryEvents` を呼ぶ。セッションのオプションを作る口(`NewOptions`)は、必ず `EnsureEnv` を通るので、セッションを作るたびに止め直す。ORT の 1.24.4 のソースでは、この呼びは内部の旗を false にするだけで、状態も費用も増えない。
+- ORT の環境とセッションは、`OrtSessions`(`src/Ohanami.Core/Embedding/OrtSessions.cs`)だけが作る。画像の埋め込みの子の `Main`(`src/Ohanami.Embedder/EmbedderMain.cs`)は薄く、ORT を直接は使わない(Core の `EmbedChildEntry` を呼ぶだけ)。`EnsureEnv` が、環境を返すたびに `DisableTelemetryEvents` を呼ぶ。セッションのオプションを作る口(`NewOptions`)は、必ず `EnsureEnv` を通るので、セッションを作るたびに止め直す。ORT の 1.24.4 のソースでは、この呼びは内部の旗を false にするだけで、状態も費用も増えない。
 - 同梱の ORT のネイティブ DLL(`onnxruntime*.dll`)と `DirectML.dll` が、ネットワークの DLL(winhttp・wininet・ws2_32・wsock32・urlmon・webio)を、静的なインポートにも、遅延読み込み(使うときに読む形)のインポートにも持たないことを、テストで見張る(`OrtTelemetryGuardTests`)。
 - ORT の環境・オプション・セッションを、止める呼びを通らずに作れる書き方がないことも、同じテストが、製品のソースを読んで見張る。ORT の名前空間を使ってよいファイルの一覧を決め、一覧にないファイルが使い始めたら落とす。`OrtSessions.cs` の外では、環境とオプションの型(`OrtEnv`・`SessionOptions`・`Ort*ProviderOptions`)と、セッションを作る書き方(型の名前を書かない `new(...)` と、`SessionOptions.Make…` のような静的な作り方を含む)を禁じる。
 - 止める呼びが例外になったときは、握りつぶさず、セッションの作成も例外で止まる。1.24.4 のソースでは、この呼びは旗を書くだけで、失敗の道は見えない。
 
-止められない ORT の 4 種(環境を作る瞬間に出る `ProcessInfo`・`RegisterEpLibraryStart`・`RegisterEpLibraryEnd`・`DriverInfo`)の中身は、全部 README に書く。測った範囲では、次のとおり(根拠の「何が出るか」の表)。
+止められない ORT の 4 種(環境を作る瞬間に出る `ProcessInfo`・`RegisterEpLibraryStart`・`RegisterEpLibraryEnd`・`DriverInfo`)の中身は、全部 README に書く。環境は、アプリ本体と子プロセスのそれぞれが作るので、4 種もそれぞれが出す(子は、起こし直すたびにも出す)。測った範囲では、次のとおり(根拠の「何が出るか」の表)。
 
 - `ProcessInfo`: ORT の版、デバッガーが付いているか、公式ビルドか、フレームワークの名前、動いている Windows のサービスの名前(測ったときは空)。同梱している 1.24.4 には、CPU の名前・論理プロセッサの数・メモリの量(MB)は無かった(1.31.1 には付く)。
 - `DriverInfo`: PC にある表示アダプターの全部(単体 GPU と内蔵 GPU の両方)の名前と、ドライバの版。
@@ -45,8 +45,8 @@ ORT の部分は、次のとおり。
 
 **Windows のエラー報告**は、次のとおり止める。
 
-- アプリは、`Main` の最初(何かを起動するより前)に、`WindowsErrorReporting.Disable()` を 1 回呼ぶ。今のエラーモードに `SEM_NOGPFAULTERRORBOX`(0x2)を足し(`SEM_FAILCRITICALERRORS` など、ほかの旗は残す)、読み直して旗が立っていなければ例外にする。戻さない。子(`llama-server.exe`)は、`Process.Start` で起こすとこの値を引き継ぐ。将来、Ohanami が自分で書いた子プロセスを足すときは、その子の `Main` でも同じ部品を呼ぶ(部品は Core にある)。
-- 落ちた子を Windows が記録しなくなるので、**落ちた子の記録は、アプリのログに 1 件残す**。終了コードの 16 進、どの段か(起動中・要求の合間・N 件目の要求の途中)、処理していた画像のハッシュ、標準エラーの末尾(最後の 20 行。1 行は 400 文字まで)。こちらから止めた(kill した)終わりと、終了コード 0 の終わりは残さない。記録は `LlamaServer` が、子の終了(`Process.Exited`)から作る。子に、自分でログのファイルを書かせない(書く場所の決まり(`WritePlacesGuardTests`)と、データ削除の道具の対象が増える)。
+- アプリは、`Main` の最初(何かを起動するより前)に、`WindowsErrorReporting.Disable()` を 1 回呼ぶ。今のエラーモードに `SEM_NOGPFAULTERRORBOX`(0x2)を足し(`SEM_FAILCRITICALERRORS` など、ほかの旗は残す)、読み直して旗が立っていなければ例外にする。戻さない。子(`llama-server.exe`)は、`Process.Start` で起こすとこの値を引き継ぐ。Ohanami が自分で書いた子プロセス(`Ohanami.Embedder.exe`)は、その `Main` の最初の文でも同じ部品を呼ぶ(部品は Core にある)。最初の文であることは、`EmbedderGuardTests` がソースを読んで見張る(アプリの `ProgramErrorModeTests` と同じ形)。
+- 落ちた子を Windows が記録しなくなるので、**落ちた子の記録は、アプリのログに 1 件残す**。終了コードの 16 進、どの段か(起動中・要求の合間・N 件目の要求の途中)、処理していた画像のハッシュ、標準エラーの末尾(最後の 20 行。1 行は 400 文字まで)。こちらから止めた(kill した)終わりと、終了コード 0 の終わりは残さない。記録は、`LlamaServer` と、画像の埋め込みの子を動かす `EmbedChildProcess` が、子の終了(`Process.Exited`)から、同じ部品(`ChildExitReport`)で作る。子に、自分でログのファイルを書かせない(書く場所の決まり(`WritePlacesGuardTests`)と、データ削除の道具の対象が増える)。
 - 引き継ぎは、テストで確かめる。アプリと同じ起動のしかた(`Process.Start`、標準入出力をつなぐ)で起こした偽の子が、自分のエラーモードを出し、`0x2` を持っていること。親が旗を持たなければ、子も持たないことを対照にする。
 
 **調べた範囲**。調べた部品は ORT と DirectML だけ。llama.cpp(`llama-server.exe`)、CUDA のランタイム(llama.cpp の同梱物)、SkiaSharp、SQLite など、ほかの同梱の部品が診断の記録を出すかどうかは、調べていない(未確認)。調べたら、上の表に行を足す。

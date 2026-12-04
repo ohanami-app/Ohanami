@@ -14,6 +14,9 @@ public sealed class NativeRuntimeException : Exception
 
     public NativeRuntimeException(string message, Exception inner, NativeFailureKind kind) : base(message, inner) => Kind = kind;
 
+    /// <summary>元の例外が無いとき(別のプロセスが見つけた失敗の知らせを、プロセスの境を越えて受け取ったとき)。</summary>
+    public NativeRuntimeException(string message, NativeFailureKind kind) : base(message) => Kind = kind;
+
     /// <summary>原因の種類(利用者に次の行動を言える失敗だけを分ける。それ以外は <see cref="NativeFailureKind.Other"/>)。</summary>
     public NativeFailureKind Kind { get; }
 }
@@ -29,4 +32,7 @@ public enum NativeFailureKind
 
     /// <summary>アプリのフォルダの DLL が足りない・壊れていて、読めない(zip の展開し直しで直る)。</summary>
     FilesMissing,
+
+    /// <summary>自己検査に失敗した(ORT・DirectML の DLL が、アプリのフォルダ以外から読まれた、など)。待っても直らない。</summary>
+    SelfCheckFailed,
 }
