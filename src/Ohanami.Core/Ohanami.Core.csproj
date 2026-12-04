@@ -25,8 +25,10 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <!-- 画像のデコード(前処理、サムネイル) -->
     <PackageReference Include="SkiaSharp" Version="4.154.0" />
-    <!-- SigLIP2 の実行(画像側は CUDA EP)。CUDA ランタイム(cuBLAS など)と cuDNN は NuGet に含まれないので、アプリのフォルダに別に置く(ADR 0015、0016)。 -->
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu" Version="1.31.1" />
+    <!-- SigLIP2 の実行(画像側は DirectML EP)。DirectML の DLL(DirectML.dll)は ORT のパッケージの依存として入るが、Core を参照するだけのプロジェクトの出力には置かれないので、
+         exe を作るプロジェクトが build/OhanamiDirectML.targets で置く。ここに書く 2 つの版は、その targets の置き場と同じ版に揃える(DistributionLayoutTests が突き合わせる)。ADR 0055。 -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
+    <PackageReference Include="Microsoft.AI.DirectML" Version="1.15.4" />
 
   </ItemGroup>
 

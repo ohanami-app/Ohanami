@@ -104,14 +104,18 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 #### 部品が出す診断の記録
 
-同梱している部品が、Ohanami とは別に、診断の記録を出すことがあります。止められるものは止め、止められないものはここに書きます(0053)。調べた部品は ONNX Runtime だけです。llama.cpp・SkiaSharp・SQLite など、ほかの部品は調べていません。
+同梱している部品が、Ohanami とは別に、診断の記録を出すことがあります。止められるものは止め、止められないものはここに書きます(0053)。調べた部品は ONNX Runtime と DirectML です。llama.cpp・SkiaSharp・SQLite など、ほかの部品は調べていません。
 
 - ONNX Runtime(画像の特徴ベクトルを計算する部品)は、診断のイベントを Windows の ETW(プログラムが出した記録を、受け手のプログラムが受け取る Windows の仕組み)に出す作りです。Ohanami は、ONNX Runtime を使い始めた直後と、セッション(モデルを動かす単位)を作るたびに、この出力を止めます。
-  - 止められないのは、使い始める瞬間に出る 4 種のイベントです。PC の CPU の名前・論理プロセッサの数・メモリの量、PC にある表示アダプターの全部(単体と内蔵)の名前とドライバの版、ONNX Runtime の版が含まれます。
+  - 止められないのは、使い始める瞬間に出る 4 種のイベントです。PC にある表示アダプターの全部(単体と内蔵)の名前とドライバの版、ONNX Runtime の版、実行プロバイダー(GPU で動かすための部品)のライブラリの名前が含まれます。同梱の版(1.24.4)では、CPU の名前やメモリの量は含まれていませんでした。
   - セッションを作ったあとの推論の途中で ETW の受け手が新しく始まったときは、次にセッションを作るまで、推論の回数と時間のイベントが出ます。
   - 手元の測定(合成のモデル)では、画像の中身や検索語は出ていませんでした。
   - 開発機の Windows では、診断データを集める仕組み(`Diagtrack`)が、この記録を受ける設定を持っています。そこから Microsoft へ送られるかどうかは、確かめていません。
-  - 同梱の ONNX Runtime の DLL が、通信の DLL を読み込む形になっていないことは、テストが確かめています。ただし、見るのは DLL のインポート表だけで、実行中に名前を指定して読み込む DLL は見ません。
+  - 同梱の ONNX Runtime の DLL と `DirectML.dll` が、通信の DLL を読み込む形になっていないことは、テストが確かめています。ただし、見るのは DLL のインポート表だけで、実行中に名前を指定して読み込む DLL は見ません。
+- DirectML(Windows で GPU に推論をさせる部品。`DirectML.dll`)は、ONNX Runtime とは別の名前(`Microsoft.Windows.AI.MachineLearning.Dml`)で、ETW に診断のイベントを出します。ONNX Runtime の止める API では止まりません。止める手段は見つけていないので、止めていません。
+  - 手元の測定(合成のモデル)では、GPU で動かす設定にした時点で、真偽値 1 つだけのイベントが 1 件出ました。ほかの出力は見えませんでした。
+  - このプロバイダーは、Microsoft の診断データの収集に使う印(Microsoft Telemetry のグループ)を持っています。
+  - 使用許諾条件は、この DLL が使い方の情報を集めて Microsoft に送ることがあると書いています(下の「ライセンス」)。実際に何を送るかは、確かめていません。
 
 ## 使い方
 
@@ -146,7 +150,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 ## データの置き場と、消し方
 
-アプリが作るデータは、`%LOCALAPPDATA%\Ohanami` に置きます(エクスプローラーのアドレス欄に貼ると開けます)。置く場所を環境変数 `OHANAMI_DATA_DIR` で変えたときは、そちらです。Ohanami のコードが書くデータは、この下だけです(モデルのファイルを、この外に置いたときを除きます。下の表の最後の行)。レジストリ・スタートアップ・アプリのフォルダには、書きません。ただし、組み込みの部品(SQLite・CUDA・ONNX Runtime・llama-server)が、自分で書く物は、確かめていません(0052)。
+アプリが作るデータは、`%LOCALAPPDATA%\Ohanami` に置きます(エクスプローラーのアドレス欄に貼ると開けます)。置く場所を環境変数 `OHANAMI_DATA_DIR` で変えたときは、そちらです。Ohanami のコードが書くデータは、この下だけです(モデルのファイルを、この外に置いたときを除きます。下の表の最後の行)。レジストリ・スタートアップ・アプリのフォルダには、書きません。ただし、組み込みの部品(SQLite・CUDA・ONNX Runtime・DirectML・llama-server)が、自分で書く物は、確かめていません(0052)。
 
 | 場所 | 中身 |
 |---|---|
@@ -178,13 +182,13 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 ## ライセンス
 
-Ohanami 本体のコードは MIT License([LICENSE](LICENSE))です。配布の zip に入っている第三者のソフトウェアの一覧とライセンスは、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にあります。次の 2 つは、MIT の対象ではありません。
+Ohanami 本体のコードは MIT License([LICENSE](LICENSE))です。配布の zip に入っている第三者のソフトウェアの一覧とライセンスは、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にあります。次の 3 つは、MIT の対象ではありません。
 
 ### NVIDIA の DLL
 
-次の DLL は、Ohanami のコードではなく、NVIDIA Corporation が作ったものです。Ohanami の MIT License は、これらの DLL に及びません。これらは、NVIDIA の規約([NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt)、[NVIDIA-cuDNN-SLA.txt](licenses/NVIDIA-cuDNN-SLA.txt))が再配布を認める実行時のファイルで、改変せずに入れてあります。
+次の DLL は、Ohanami のコードではなく、NVIDIA Corporation が作ったものです。Ohanami の MIT License は、これらの DLL に及びません。これらは、NVIDIA の規約([NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt))が再配布を認める実行時のファイルで、改変せずに入れてあります。
 
-`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`、`cudnn64_9.dll`、`cudnn_engines_precompiled64_9.dll`、`cudnn_engines_runtime_compiled64_9.dll`、`cudnn_engines_tensor_ir64_9.dll`、`cudnn_graph64_9.dll`、`cudnn_heuristic64_9.dll`、`cudnn_ops64_9.dll`
+`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`
 
 これらの DLL について、NVIDIA の規約は、次のことを求めています。
 
@@ -193,9 +197,22 @@ Ohanami 本体のコードは MIT License([LICENSE](LICENSE))です。配布の 
 - NVIDIA の著作権などの表示を消さないこと。
 - オープンソースのライセンスの対象にしないこと(Ohanami の MIT License は、Ohanami のコードだけに及びます)。
 - NVIDIA の推薦を示さないこと。
-- cuDNN は、NVIDIA の GPU のある PC のためにだけ使うこと。
 
-条文の全文は、上の 2 つのファイルにあります。
+条文の全文は、[NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt) にあります。
+
+### Microsoft の DirectML
+
+`DirectML.dll` は、Microsoft Corporation が作ったもので、Ohanami の MIT License は及びません。Microsoft の DirectML の使用許諾条件の 1 項 a)(機械学習のツールとフレームワークでビルドしたアプリケーションに入れて配る)に従って、改変せずに入れてあります。
+
+この DLL を使う人は、次の条件に同意したものとします。
+
+- 単体で取り出して、配ったり貸したりしないこと(Ohanami の一部としてだけ配ること)。
+- 逆コンパイル・逆アセンブル・リバースエンジニアリングをしないこと。
+- Microsoft とその供給者の、著作権などの表示を消さないこと。
+- この DLL は、Windows と Xbox でだけ使うこと。
+- 使用許諾条件の 2 項 a) は、ソフトウェアが、使い方についての情報を集めて Microsoft に送ることがあると定めています。この DLL が実際に何を送るかは、確かめられていません。止められるものと止められないものは、上の「部品が出す診断の記録」に書きました。
+
+使用許諾条件の全文は、[DirectML-LICENSE.txt](licenses/DirectML-LICENSE.txt) にあります。同梱物の第三者の表示は、[DirectML-ThirdPartyNotices.txt](licenses/DirectML-ThirdPartyNotices.txt) にあります。この DLL を含む Ohanami を、さらに配る人は、受け取る人にも、同じ条件への同意を求める必要があります。
 
 ### Microsoft の Visual C++ ランタイム
 

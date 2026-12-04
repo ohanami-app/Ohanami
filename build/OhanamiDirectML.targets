@@ -1,0 +1,28 @@
+<Project>
+
+  <!--
+    DirectML.dll を exe の隣にコピーする。exe を作るプロジェクト(App・Bench・Core.Tests)が取り込む(ADR 0055)。
+    Microsoft.ML.OnnxRuntime.DirectML は DirectML.dll を同梱せず、Microsoft.AI.DirectML(Core.csproj の PackageReference)に頼る。
+    ところがそのパッケージの build 資産は、直接参照した x64 のプロジェクトにしか効かない。Core は AnyCPU で、App などは Core 経由の推移参照なので、出力に何も置かれない。
+    置かれないままだと、ORT は Windows に入っている DirectML.dll(System32。版は Windows 更新で変わる)を黙って読む。
+    そこで、パッケージのキャッシュから DirectML.dll だけを、名前を指定してコピーする(pdb と DirectML.Debug.dll は置かない)。
+    置いたものを読んでいるかは、起動の自己検査(NativeSelfCheck)が、読み込まれた DLL の場所と版で確かめる。
+
+    版は OhanamiDirectMLVersion で、Core.csproj の Microsoft.AI.DirectML と同じ版に揃える(DistributionLayoutTests が突き合わせる)。
+    コピー元は $(NuGetPackageRoot)(restore のあとに決まる)の下。無ければビルドを失敗させる。
+  -->
+  <PropertyGroup>
+    <OhanamiDirectMLVersion Condition="'$(OhanamiDirectMLVersion)' == ''">1.15.4</OhanamiDirectMLVersion>
+    <OhanamiDirectMLFilePath>$(NuGetPackageRoot)microsoft.ai.directml\$(OhanamiDirectMLVersion)\bin\x64-win\DirectML.dll</OhanamiDirectMLFilePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(OhanamiDirectMLFilePath)" Link="DirectML.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="CheckOhanamiDirectMLFile" BeforeTargets="BeforeBuild;AssignTargetPaths">
+    <Error Condition="!Exists('$(OhanamiDirectMLFilePath)')"
+           Text="DirectML.dll が無い: $(OhanamiDirectMLFilePath)。Microsoft.AI.DirectML $(OhanamiDirectMLVersion) を restore していない(dotnet restore を実行する)。" />
+  </Target>
+
+</Project>

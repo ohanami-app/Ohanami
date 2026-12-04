@@ -49,12 +49,12 @@ public sealed class NativeRuntimeTests
         foreach (string name in NativeSelfCheck.RequiredFiles) File.WriteAllBytes(dir.File(name), [0]);
         NativeRuntime.VerifyRequiredFiles(dir.Path); // 例外にならない
 
-        File.Delete(dir.File("cudnn_ops64_9.dll"));
-        File.Delete(dir.File("cublas64_13.dll"));
+        File.Delete(dir.File("DirectML.dll"));
+        File.Delete(dir.File("onnxruntime_providers_shared.dll"));
         var e = Assert.Throws<NativeRuntimeException>(() => NativeRuntime.VerifyRequiredFiles(dir.Path));
-        Assert.Contains("cudnn_ops64_9.dll", e.Message);
-        Assert.Contains("cublas64_13.dll", e.Message);
-        Assert.DoesNotContain("cudnn64_9.dll", e.Message);
+        Assert.Contains("DirectML.dll", e.Message);
+        Assert.Contains("onnxruntime_providers_shared.dll", e.Message);
+        Assert.DoesNotContain("onnxruntime.dll", e.Message);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class NativeRuntimeTests
         Directory.CreateDirectory(dir.File("sub"));
         foreach (string name in NativeSelfCheck.RequiredFiles) File.WriteAllBytes(dir.File("sub/" + name), [0]);
         var e = Assert.Throws<NativeRuntimeException>(() => NativeRuntime.VerifyRequiredFiles(dir.Path));
-        Assert.Contains("cudnn64_9.dll", e.Message);
+        Assert.Contains("DirectML.dll", e.Message);
     }
 
     [Fact]

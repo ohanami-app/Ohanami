@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Ohanami.Core.Native;
 using Xunit;
@@ -11,39 +12,44 @@ public sealed class NativeSelfCheckTests
     private const string App = @"C:\Apps\Ohanami";
     private const string System32 = @"C:\Windows\System32";
 
+    /// <summary>同梱の DirectML.dll のファイルの版(実物の形。+ のあとはビルドの識別)。</summary>
+    private const string BundledDirectMl = "1.15.4+241025-1615.1.dml-1.15.fac7597";
+
+    /// <summary>Windows に入っている DirectML.dll の版の例(同梱の版とは別。Windows 更新で変わる)。</summary>
+    private const string WindowsDirectMl = "1.15.6+260914-0959.1.os-germanium.2f9444f";
+
     private static LoadedModule M(string name, string dir = App, string? version = "1.0") =>
         new(name, dir.TrimEnd('\\') + "\\" + name, version);
+
+    private static LoadedModule DirectMl(string dir = App, string? version = BundledDirectMl) => M("DirectML.dll", dir, version);
 
     /// <summary>全部アプリのディレクトリから読まれている、正常な状態。</summary>
     private static List<LoadedModule> Healthy() =>
     [
         M("onnxruntime.dll"),
         M("onnxruntime_providers_shared.dll"),
-        M("onnxruntime_providers_cuda.dll"),
-        M("cudart64_13.dll"),
-        M("cublas64_13.dll"),
-        M("cublasLt64_13.dll"),
-        M("cudnn64_9.dll"),
-        M("cudnn_ops64_9.dll"),
-        M("nvcuda.dll", System32),
+        DirectMl(),
+        M("d3d12.dll", System32),
+        M("dxgi.dll", System32),
         M("kernel32.dll", System32),
         M("System.Private.CoreLib.dll", @"C:\Program Files\dotnet\shared\Microsoft.NETCore.App\10.0.0"),
     ];
 
     private static SelfCheckReport Run(List<LoadedModule> modules, string appDir = App) =>
-        NativeSelfCheck.Evaluate("1.31.1", modules, appDir, System32);
+        NativeSelfCheck.Evaluate("1.24.4", modules, appDir, System32);
 
     [Fact]
     public void Healthy_environment_passes_and_reports_only_checked_modules()
     {
         SelfCheckReport r = Run(Healthy());
-        Assert.True(r.Passed);
+        Assert.True(r.Passed, string.Join(" / ", r.Violations));
         Assert.Empty(r.Violations);
-        Assert.Equal("1.31.1", r.OrtVersion);
-        // 報告の対象は cu* / nv* / onnxruntime* / msvcp140* / vcruntime140* だけ(kernel32 や .NET の DLL は含まない)
+        Assert.Equal("1.24.4", r.OrtVersion);
+        // 報告の対象は directml* / onnxruntime* / msvcp140* / vcruntime140* だけ(kernel32・d3d12 や .NET の DLL は含まない)
         Assert.All(r.Modules, m => Assert.True(NativeSelfCheck.IsReported(m.Name)));
-        Assert.Contains(r.Modules, m => m.Name == "cudnn64_9.dll");
+        Assert.Contains(r.Modules, m => m.Name == "DirectML.dll" && m.Version == BundledDirectMl);
         Assert.DoesNotContain(r.Modules, m => m.Name == "kernel32.dll");
+        Assert.DoesNotContain(r.Modules, m => m.Name == "d3d12.dll");
         // 名前順
         Assert.Equal(r.Modules.Select(m => m.Name).OrderBy(n => n, System.StringComparer.OrdinalIgnoreCase), r.Modules.Select(m => m.Name));
     }
@@ -72,114 +78,107 @@ public sealed class NativeSelfCheckTests
         Assert.All(names, n => Assert.False(NativeSelfCheck.IsEnforced(n)));
     }
 
-    [Fact]
-    public void Driver_module_in_system32_is_allowed()
-    {
-        SelfCheckReport r = Run(Healthy());
-        Assert.Contains(r.Modules, m => m.Name == "nvcuda.dll");
-        Assert.True(r.Passed);
-    }
-
     [Theory]
-    [InlineData("nvspcap64.dll", @"C:\Windows\System32")]                              // この機の実測: ウィンドウを持つ App に、ドライバのキャプチャ用の部品が差し込まれる
-    [InlineData("nvspcap64.dll", @"C:\Program Files\NVIDIA Corporation\NvContainer")]  // NVIDIA App / GeForce Experience の版によっては、Program Files の下から来る
-    [InlineData("nvldumdx.dll", @"C:\Windows\System32")]
-    [InlineData("nvd3dumx.dll", @"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_x")]
-    [InlineData("nvcudart_hybrid64.dll", @"C:\Windows\System32\DriverStore\FileRepository\nvmdi.inf_amd64_x")] // ドライバ側。Toolkit の cudart ではない
-    [InlineData("nvapi64.dll", @"D:\anywhere")]
-    public void Nvidia_driver_and_overlay_components_are_reported_but_never_a_violation_wherever_they_are_loaded_from(string name, string dir)
+    [InlineData("nvcuda.dll", @"C:\Windows\System32")]
+    [InlineData("cudart64_13.dll", @"D:\anywhere")]
+    [InlineData("cublas64_13.dll", @"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.3\bin\x64")]
+    [InlineData("nvspcap64.dll", @"C:\Windows\System32")]
+    public void Cuda_and_nvidia_modules_are_neither_reported_nor_a_violation(string name, string dir)
     {
+        // 画像の埋め込みは CUDA を使わない。VLM の llama-server は別のプロセス。このプロセスに CUDA の DLL が来ても、見ない
         var modules = Healthy();
         modules.Add(M(name, dir));
         SelfCheckReport r = Run(modules);
         Assert.True(r.Passed, string.Join(" / ", r.Violations));
-        Assert.Contains(r.Modules, m => m.Name == name); // 報告の一覧には載る
+        Assert.DoesNotContain(r.Modules, m => m.Name == name);
     }
 
+    // ---------------------------------------------------------------- DirectML.dll と ORT の場所
+
     [Theory]
-    [InlineData("nvrtc64_130_0.dll", @"C:\Windows\System32")]                    // Toolkit の系統は、System32 でも違反
-    [InlineData("nvJitLink_130_0.dll", @"C:\Windows\System32")]
-    [InlineData("nvToolsExt64_1.dll", @"C:\Windows\System32")]
-    [InlineData("nvrtc64_130_0.dll", @"D:\cuda\bin")]
-    [InlineData("nvfatbin_130_0.dll", @"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.3\bin\x64")]
-    [InlineData("nvblas64_13.dll", @"D:\cuda")]
-    [InlineData("nvinfer_10.dll", @"D:\cuda")]
-    [InlineData("nvonnxparser.dll", @"D:\cuda")]
-    [InlineData("nvvm64_40_0.dll", @"D:\cuda")]
-    [InlineData("nvptxcompiler_static.dll", @"D:\cuda")]
-    [InlineData("cudnn64_9.dll", @"C:\Windows\System32")]       // 古い手順で cuDNN を System32 に入れた環境の漏れ
-    [InlineData("cudart64_13.dll", @"C:\Windows\System32")]
+    [InlineData("DirectML.dll", @"C:\Windows\System32")]    // 同梱が無いか、先に Windows の物が読まれた
+    [InlineData("DirectML.dll", @"D:\somewhere")]
     [InlineData("onnxruntime.dll", @"C:\Windows\System32")]
-    public void Cuda_toolkit_libraries_are_a_violation_unless_loaded_from_the_app_directory_even_in_the_system_directory(string name, string dir)
+    [InlineData("onnxruntime_providers_shared.dll", @"D:\somewhere")]
+    public void Directml_and_ort_libraries_are_a_violation_unless_loaded_from_the_app_directory(string name, string dir)
     {
         var modules = Healthy().Where(m => m.Name != name).ToList();
-        modules.Add(M(name, dir));
+        modules.Add(name == "DirectML.dll" ? DirectMl(dir) : M(name, dir));
         SelfCheckReport r = Run(modules);
         Assert.False(r.Passed);
         Assert.Contains(r.Violations, v => v.Contains(name, System.StringComparison.Ordinal) && v.Contains("外から読まれている", System.StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Enforced_nv_libraries_loaded_from_the_app_directory_pass()
+    public void Windows_directml_in_system32_is_a_violation_for_both_the_place_and_the_version()
     {
-        var modules = Healthy();
-        modules.Add(M("nvrtc64_130_0.dll"));
-        Assert.True(Run(modules).Passed);
-    }
+        var modules = Healthy().Where(m => m.Name != "DirectML.dll").ToList();
+        modules.Add(DirectMl(System32, WindowsDirectMl));
 
-    [Fact]
-    public void Cudart_is_not_required_because_ort_does_not_load_it()
-    {
-        // 確かめた事実(ADR 0015): ORT 1.31.1 の CUDA EP は、全部そろった正常な状態でも cudart64_*.dll をロードしない
-        var modules = Healthy().Where(m => m.Name != "cudart64_13.dll").ToList();
-        Assert.True(Run(modules).Passed);
-    }
-
-    [Fact]
-    public void Gpu_driver_components_under_driverstore_are_allowed()
-    {
-        // この機の実測: GPU ドライバが nvcuda.dll の下で、System32 の下の DriverStore の FileRepository から部品をロードする
-        string store = System32 + @"\DriverStore\FileRepository\nvmdi.inf_amd64_01095d3b50bff033";
-        var modules = Healthy();
-        foreach (string n in new[] { "nvcuda64.dll", "nvapi64_impl.dll", "nvcudart_hybrid64.dll", "nvdxgdmal64.dll", "nvobjectloader64.dll" })
-            modules.Add(M(n, store));
-        modules.Add(M("nvapi64.dll", System32));
         SelfCheckReport r = Run(modules);
-        Assert.True(r.Passed, string.Join(" / ", r.Violations));
-        Assert.Contains(r.Modules, m => m.Name == "nvcuda64.dll");
-    }
 
-    [Fact]
-    public void A_cuda_runtime_under_driverstore_is_still_not_exempt_when_it_is_outside_the_system_directory()
-    {
-        // DriverStore の名前だけのディレクトリ(システムディレクトリの下でない)は免除しない
-        var modules = Healthy().Where(m => m.Name != "cublas64_13.dll").ToList();
-        modules.Add(M("cublas64_13.dll", @"D:\somewhere\DriverStore"));
-        Assert.False(Run(modules).Passed);
-    }
-
-    [Fact]
-    public void Cuda_runtime_loaded_from_path_is_a_violation_that_names_the_dll_and_path()
-    {
-        // 開発機のように PATH の CUDA Toolkit から cuBLAS が読まれた(同梱の漏れが隠れた)状態
-        var modules = Healthy().Where(m => m.Name != "cublas64_13.dll").ToList();
-        modules.Add(M("cublas64_13.dll", @"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.3\bin\x64"));
-        SelfCheckReport r = Run(modules);
         Assert.False(r.Passed);
-        string v = Assert.Single(r.Violations);
-        Assert.Contains("cublas64_13.dll", v);
-        Assert.Contains(@"CUDA\v13.3\bin\x64", v);
+        Assert.Equal(2, r.Violations.Count);
+        Assert.Contains(r.Violations, v => v.Contains("外から読まれている", System.StringComparison.Ordinal) && v.Contains(System32, System.StringComparison.Ordinal));
+        Assert.Contains(r.Violations, v => v.Contains("版が同梱の版と違う", System.StringComparison.Ordinal) && v.Contains(WindowsDirectMl, System.StringComparison.Ordinal) && v.Contains("1.15.4", System.StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Cudnn_in_system32_is_a_violation_but_the_driver_is_not()
+    public void Directml_from_the_app_directory_with_another_version_is_a_version_violation_only()
     {
-        var modules = Healthy().Where(m => m.Name != "cudnn64_9.dll").ToList();
-        modules.Add(M("cudnn64_9.dll", System32));
+        // アプリのフォルダに別の版が置かれた(ビルドの版の取り違え)
+        var modules = Healthy().Where(m => m.Name != "DirectML.dll").ToList();
+        modules.Add(DirectMl(App, WindowsDirectMl));
+
         SelfCheckReport r = Run(modules);
+
         Assert.False(r.Passed);
-        Assert.Contains("cudnn64_9.dll", Assert.Single(r.Violations));
+        Assert.Contains("版が同梱の版と違う", Assert.Single(r.Violations));
     }
+
+    [Fact]
+    public void Directml_whose_version_cannot_be_read_is_a_violation()
+    {
+        var modules = Healthy().Where(m => m.Name != "DirectML.dll").ToList();
+        modules.Add(DirectMl(App, version: null));
+
+        SelfCheckReport r = Run(modules);
+
+        Assert.False(r.Passed);
+        Assert.Contains("版を読めない", Assert.Single(r.Violations));
+    }
+
+    [Fact]
+    public void The_expected_directml_version_can_be_overridden_for_the_check()
+    {
+        var modules = Healthy().Where(m => m.Name != "DirectML.dll").ToList();
+        modules.Add(DirectMl(App, WindowsDirectMl));
+        Assert.True(NativeSelfCheck.Evaluate("1.24.4", modules, App, System32, expectedDirectMLVersion: "1.15.6").Passed);
+    }
+
+    [Theory]
+    [InlineData("1.15.4+241025-1615.1.dml-1.15.fac7597", "1.15.4", true)]
+    [InlineData("1.15.4", "1.15.4", true)]
+    [InlineData("1.15.4.0", "1.15.4", true)]
+    [InlineData("1.15.40", "1.15.4", false)]       // 数字の続きは、別の版
+    [InlineData("1.15.6+260914-0959.1.os-germanium.2f9444f", "1.15.4", false)]
+    [InlineData("1.15", "1.15.4", false)]
+    [InlineData("11.15.4", "1.15.4", false)]
+    [InlineData("", "1.15.4", false)]
+    public void Directml_file_version_matches_only_the_exact_release(string fileVersion, string expected, bool match) =>
+        Assert.Equal(match, NativeSelfCheck.DirectMLVersionMatches(fileVersion, expected));
+
+    [Fact]
+    public void The_bundled_directml_version_is_the_one_in_core_csproj_and_the_targets()
+    {
+        // 3 か所(自己検査の定数、Core.csproj の Microsoft.AI.DirectML、build/OhanamiDirectML.targets)の版が同じ
+        string csproj = File.ReadAllText(Path.Combine(RepoPaths.Root, "src", "Ohanami.Core", "Ohanami.Core.csproj"));
+        string targets = File.ReadAllText(Path.Combine(RepoPaths.Root, "build", "OhanamiDirectML.targets"));
+        Assert.Contains($"Include=\"Microsoft.AI.DirectML\" Version=\"{NativeSelfCheck.ExpectedDirectMLVersion}\"", csproj, System.StringComparison.Ordinal);
+        Assert.Contains($">{NativeSelfCheck.ExpectedDirectMLVersion}</OhanamiDirectMLVersion>", targets, System.StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- 場所の比べ方
 
     [Fact]
     public void Module_in_a_subdirectory_of_the_app_directory_is_fine()
@@ -187,7 +186,7 @@ public sealed class NativeSelfCheckTests
         // 例: RuntimeIdentifier を付けずに runtimes\win-x64\native\ の下に ORT が入る場合
         var modules = Healthy().Where(m => !m.Name.StartsWith("onnxruntime", System.StringComparison.OrdinalIgnoreCase)).ToList();
         modules.Add(M("onnxruntime.dll", App + @"\runtimes\win-x64\native"));
-        modules.Add(M("onnxruntime_providers_cuda.dll", App + @"\runtimes\win-x64\native"));
+        modules.Add(M("onnxruntime_providers_shared.dll", App + @"\runtimes\win-x64\native"));
         Assert.True(Run(modules).Passed);
     }
 
@@ -195,29 +194,29 @@ public sealed class NativeSelfCheckTests
     public void Directory_with_the_same_prefix_is_not_under_the_app_directory()
     {
         // C:\Apps\Ohanami2 は C:\Apps\Ohanami の配下ではない(前方一致の取り違えをしない)
-        var modules = Healthy().Where(m => m.Name != "cudart64_13.dll").ToList();
-        modules.Add(M("cudart64_13.dll", @"C:\Apps\Ohanami2"));
+        var modules = Healthy().Where(m => m.Name != "DirectML.dll").ToList();
+        modules.Add(DirectMl(@"C:\Apps\Ohanami2"));
         SelfCheckReport r = Run(modules);
         Assert.False(r.Passed);
-        Assert.Contains("cudart64_13.dll", Assert.Single(r.Violations));
+        Assert.Contains("DirectML.dll", Assert.Single(r.Violations));
     }
 
     [Fact]
     public void Comparison_ignores_case_and_trailing_separators()
     {
-        var modules = Healthy().Select(m => m.Name.StartsWith("cu", System.StringComparison.OrdinalIgnoreCase)
+        var modules = Healthy().Select(m => NativeSelfCheck.IsEnforced(m.Name)
             ? new LoadedModule(m.Name, @"c:\apps\OHANAMI\" + m.Name, m.Version) : m).ToList();
-        Assert.True(NativeSelfCheck.Evaluate("1.31.1", modules, @"C:\Apps\Ohanami\", System32).Passed);
+        Assert.True(NativeSelfCheck.Evaluate("1.24.4", modules, @"C:\Apps\Ohanami\", System32).Passed);
     }
+
+    // ---------------------------------------------------------------- ロードされているべき物
 
     [Theory]
     [InlineData("onnxruntime.dll")]
-    [InlineData("onnxruntime_providers_cuda.dll")]
-    [InlineData("cublas64_13.dll")]
-    [InlineData("cudnn64_9.dll")]
+    [InlineData("DirectML.dll")]
     public void A_required_module_that_was_never_loaded_is_a_violation(string missing)
     {
-        // cuDNN を同梱し忘れて、しかも PATH にも無い、などで「動いたように見えて実は」を検出する
+        // DirectML.dll を同梱し忘れても、Windows の物が読まれて動く。読まれていなければ、環境が想定と違う
         var modules = Healthy().Where(m => !string.Equals(m.Name, missing, System.StringComparison.OrdinalIgnoreCase)).ToList();
         SelfCheckReport r = Run(modules);
         Assert.False(r.Passed);
@@ -227,21 +226,19 @@ public sealed class NativeSelfCheckTests
     [Fact]
     public void Several_violations_are_all_listed()
     {
-        var modules = new List<LoadedModule> { M("cudart64_13.dll", @"D:\cuda"), M("onnxruntime.dll") };
+        var modules = new List<LoadedModule> { DirectMl(@"D:\dml", WindowsDirectMl), M("onnxruntime.dll") };
         SelfCheckReport r = Run(modules);
         Assert.False(r.Passed);
-        // cudart は外から、onnxruntime_providers_cuda / cublas / cudnn は未ロード
-        Assert.True(r.Violations.Count >= 4);
-        Assert.Contains(r.Violations, v => v.Contains("cudart64_13.dll") && v.Contains(@"D:\cuda"));
+        // DirectML.dll は場所と版の 2 つ
+        Assert.Equal(2, r.Violations.Count);
+        Assert.Contains(r.Violations, v => v.Contains("DirectML.dll") && v.Contains(@"D:\dml"));
     }
 
     [Theory]
-    [InlineData("cudnn64_9.dll", "cudnn64_*.dll", true)]
-    [InlineData("CUDNN64_9.DLL", "cudnn64_*.dll", true)]
-    [InlineData("cudnn_ops64_9.dll", "cudnn64_*.dll", false)]
-    [InlineData("cudart64_13.dll", "cudart64_*.dll", true)]
     [InlineData("onnxruntime.dll", "onnxruntime.dll", true)]
-    [InlineData("onnxruntime_providers_cuda.dll", "onnxruntime.dll", false)]
+    [InlineData("ONNXRUNTIME.DLL", "onnxruntime.dll", true)]
+    [InlineData("onnxruntime_providers_shared.dll", "onnxruntime.dll", false)]
+    [InlineData("onnxruntime_providers_shared.dll", "onnxruntime*.dll", true)]
     [InlineData("a.dll", "a*.dll", true)]
     [InlineData("a.dl", "a*.dll", false)]
     public void Pattern_matching(string name, string pattern, bool expected) =>
@@ -258,6 +255,7 @@ public sealed class NativeSelfCheckTests
     {
         Assert.Throws<System.ArgumentException>(() => NativeSelfCheck.Evaluate("", Healthy(), App, System32));
         Assert.Throws<System.ArgumentException>(() => NativeSelfCheck.Evaluate("1", Healthy(), "", System32));
+        Assert.Throws<System.ArgumentException>(() => NativeSelfCheck.Evaluate("1", Healthy(), App, System32, expectedDirectMLVersion: ""));
         Assert.Throws<System.ArgumentNullException>(() => NativeSelfCheck.Evaluate("1", null!, App, System32));
     }
 
@@ -271,22 +269,17 @@ public sealed class NativeSelfCheckTests
     [Fact]
     public void FindMissingFiles_names_each_missing_file()
     {
-        var names = NativeSelfCheck.RequiredFiles.Where(n => n != "cudnn64_9.dll" && n != "cublasLt64_13.dll");
+        var names = NativeSelfCheck.RequiredFiles.Where(n => n != "DirectML.dll" && n != "onnxruntime_providers_shared.dll");
         var missing = NativeSelfCheck.FindMissingFiles(names);
-        Assert.Equal(["cublasLt64_13.dll", "cudnn64_9.dll"], missing.OrderBy(n => n, System.StringComparer.Ordinal));
+        Assert.Equal(["DirectML.dll", "onnxruntime_providers_shared.dll"], missing.OrderBy(n => n, System.StringComparer.Ordinal));
     }
 
     [Fact]
-    public void Required_files_are_the_ort_cuda_cublas_and_the_seven_cudnn_dlls_without_duplicates()
+    public void Required_files_are_the_two_ort_dlls_and_directml_without_cuda_or_cudnn()
     {
         string[] files = NativeSelfCheck.RequiredFiles;
         Assert.Equal(files.Length, files.Distinct(System.StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(7, files.Count(f => f.StartsWith("cudnn", System.StringComparison.OrdinalIgnoreCase)));
-        Assert.DoesNotContain("cudnn_adv64_9.dll", files);
-        Assert.DoesNotContain("cudnn_cnn64_9.dll", files);
-        Assert.DoesNotContain("cudnn_ext64_9.dll", files);
-        Assert.Contains("onnxruntime_providers_cuda.dll", files);
-        Assert.Contains("cublas64_13.dll", files);
-        Assert.Contains("cublasLt64_13.dll", files);
+        Assert.Equal(["onnxruntime.dll", "onnxruntime_providers_shared.dll", "DirectML.dll"], files);
+        Assert.DoesNotContain(files, f => f.Contains("cu", System.StringComparison.OrdinalIgnoreCase));
     }
 }

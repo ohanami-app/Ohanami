@@ -19,7 +19,7 @@ zip(0042)の実行コードのうち、署名が無いのは次のとおり。�
 | llama.cpp の公式のビルド | `llama-server.exe`・`llama.dll`・`ggml*.dll`・`libomp.dll` など 23 個 |
 | SQLitePCLRaw | `e_sqlite3.dll` と、.NET の DLL 3 つ(4 つ) |
 
-NVIDIA(CUDA・cuDNN)と Microsoft(VC++ ランタイム・.NET)の DLL には、各社の署名がある。
+NVIDIA(CUDA)と Microsoft(VC++ ランタイム・.NET)の DLL には、各社の署名がある。
 
 署名には、それぞれ条件と代償がある。下の「検討した案」に、条件を書く。
 
@@ -35,7 +35,7 @@ NVIDIA(CUDA・cuDNN)と Microsoft(VC++ ランタイム・.NET)の DLL には、�
 
 | 案 | 採らなかった理由 |
 |---|---|
-| SignPath Foundation(オープンソース向けの無料の署名) | 3 つの条件に当たる。①「The project may not contain any proprietary, non open-source component」(「System Libraries」は同梱してよい、とも書く)。zip に入れる NVIDIA の DLL(CUDA・cuDNN)は、NVIDIA の規約が、オープンソースのライセンスの対象にすることを禁じる(0045)。②「The team must only sign software artifacts built from their own source code.」署名できるのは、自分のソースから作った物だけである。llama.cpp・SQLitePCLRaw は、自分のソースではないので署名できず、SAC には効かない。③「For executable programs that may be downloaded and executed based on our signature, we require a certain verifiable reputation.」(評判の基準の中身は、文書に無い)。証明書の名義は SignPath Foundation で、利用者に見える発行元もその名前になる。条件を満たしても、最初の起動の警告は、当面消えない見込みである(証明書はプロジェクトごとに別の 1 枚で、新しいプロジェクトには、評判のない証明書が来る。根拠の「SignPath の証明書」)。変わるのは、警告に出る発行元が「不明」から「SignPath Foundation」になることと、評判が版をまたいで(その証明書の間は)たまることである |
+| SignPath Foundation(オープンソース向けの無料の署名) | 3 つの条件に当たる。①「The project may not contain any proprietary, non open-source component」(「System Libraries」は同梱してよい、とも書く)。zip に入れる NVIDIA の DLL(CUDA。llama-server が使う)は、NVIDIA の規約が、オープンソースのライセンスの対象にすることを禁じる(0045)。②「The team must only sign software artifacts built from their own source code.」署名できるのは、自分のソースから作った物だけである。llama.cpp・SQLitePCLRaw は、自分のソースではないので署名できず、SAC には効かない。③「For executable programs that may be downloaded and executed based on our signature, we require a certain verifiable reputation.」(評判の基準の中身は、文書に無い)。証明書の名義は SignPath Foundation で、利用者に見える発行元もその名前になる。条件を満たしても、最初の起動の警告は、当面消えない見込みである(証明書はプロジェクトごとに別の 1 枚で、新しいプロジェクトには、評判のない証明書が来る。根拠の「SignPath の証明書」)。変わるのは、警告に出る発行元が「不明」から「SignPath Foundation」になることと、評判が版をまたいで(その証明書の間は)たまることである |
 | Microsoft Store(MSIX) | 警告を、初日から消せる唯一の道ではある(根拠の smartscreen-reputation の表の「Microsoft Store: No warning」)。ただし、MSIX は、AppData に新しく作るファイルを、パッケージ専用の場所に移し、アンインストールで消す(データの置き場と、モデルを手で置く案内が変わる)。提出と審査の手間も増える。0042 の配布の形(zip)を、作り替える大きさの変更になる |
 | Azure Artifact Signing(旧 Trusted Signing) | 日本の個人は使えない(個人は米国とカナダだけ)。日本の組織は使えるが、組織の検証が要る。今は、検証に出せる組織・事業の登録が無い。同梱物も含めて、全部を署名でき、SAC にも効く見込みなので、登録ができたら取れる案である。月 $9.99 から |
 | OV・EV の証明書(オープンソース向けの個人の証明書を含む)を買って署名する | 署名しても、評判がたまるまで警告は出る(「EV certificates no longer bypass SmartScreen」。評判は「several weeks and hundreds of clean installs」)。証明書の費用と、鍵を守る手間が、続く。個人の証明書の、個々の販売元の条件は、調べていない |

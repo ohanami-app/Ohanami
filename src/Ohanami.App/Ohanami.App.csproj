@@ -32,8 +32,9 @@
     <InternalsVisibleTo Include="Ohanami.RemoveData.Tests" />
   </ItemGroup>
 
-  <!-- CUDA / cuDNN の DLL と VC++ ランタイムの DLL と llama-server の一式を、exe の隣に平らにコピーする(開発のビルドも配布も同じ置き方)。
-       CUDA / cuDNN は build/OhanamiCudaRuntime.targets、VC++ ランタイムは build/OhanamiVcRuntime.targets(どちらも GPU のテストと共有)、llama-server は build/OhanamiLlamaServer.targets(App だけ)。 -->
+  <!-- DirectML.dll と CUDA ランタイムの DLL と VC++ ランタイムの DLL と llama-server の一式を、exe の隣に平らにコピーする(開発のビルドも配布も同じ置き方)。
+       DirectML.dll は build/OhanamiDirectML.targets、CUDA ランタイム(llama-server が使う)は build/OhanamiCudaRuntime.targets、VC++ ランタイムは build/OhanamiVcRuntime.targets(どれも GPU のテストと共有)、llama-server は build/OhanamiLlamaServer.targets(App だけ)。 -->
+  <Import Project="..\..\build\OhanamiDirectML.targets" />
   <Import Project="..\..\build\OhanamiCudaRuntime.targets" />
   <Import Project="..\..\build\OhanamiVcRuntime.targets" />
   <Import Project="..\..\build\OhanamiLlamaServer.targets" />

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Ohanami.Core.Embedding;
+using Ohanami.Core.Gpu;
 using Ohanami.Core.Indexing;
 using Ohanami.Core.Models;
 using Ohanami.Core.Tests.Scanning;
@@ -66,6 +67,8 @@ internal sealed class FakeEmbedder : IImageEmbedder
 
     public SelfCheckReport? SelfCheck { get; }
 
+    public SelectedGpu? Gpu => _owner.Gpu;
+
     public IReadOnlyDictionary<string, string>? ExecutionSettings => _owner.Settings;
 
     /// <summary>テストが、作り直したことにする(本物は <c>Siglip2ImageEncoder</c> が数える)。</summary>
@@ -126,9 +129,12 @@ internal sealed class FakeEmbedderFactory : IImageEmbedderFactory
     /// <summary>エンコーダが報告する実行の設定(runs.runtime_json の settings に入る)。</summary>
     public IReadOnlyDictionary<string, string>? Settings { get; set; }
 
+    /// <summary>エンコーダが報告する GPU(runs.runtime_json の gpu に入る)。</summary>
+    public SelectedGpu? Gpu { get; set; }
+
     public SelfCheckReport? Report { get; set; } = new(
-        true, "1.31.1-fake",
-        [new LoadedModule("onnxruntime.dll", @"C:\app\onnxruntime.dll", "1.31.1"), new LoadedModule("cudnn64_9.dll", @"C:\app\cudnn64_9.dll", "9.28")],
+        true, "1.24.4-fake",
+        [new LoadedModule("DirectML.dll", @"C:pp\DirectML.dll", "1.15.4"), new LoadedModule("onnxruntime.dll", @"C:pp\onnxruntime.dll", "1.24.4")],
         []);
 
     public FakeEmbedder? Last { get; private set; }

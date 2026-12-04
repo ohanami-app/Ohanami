@@ -39,6 +39,12 @@ internal sealed class PdhProcessGpuMemory : IProcessGpuMemory
 {
     public const string CounterPath = @"\GPU Process Memory(*)\Dedicated Usage";
 
+    private readonly string _counterPath;
+
+    /// <param name="counterName">読むカウンタの名前。Bench の合否は専用(<c>Dedicated Usage</c>。既定)だけで見る。
+    /// 共有(<c>Shared Usage</c>)は、VRAM が足りないとき WDDM が確保をシステムメモリ側へ回した分で、GPU のテストが、専用と共有の合計を見るときに使う。</param>
+    public PdhProcessGpuMemory(string counterName = "Dedicated Usage") => _counterPath = @"\GPU Process Memory(*)\" + counterName;
+
     private const uint PdhFmtLarge = 0x00000400;
     private const uint PdhMoreData = 0x800007D2;
     private const uint PdhNoData = 0x800007D5;
@@ -73,7 +79,7 @@ internal sealed class PdhProcessGpuMemory : IProcessGpuMemory
         Check(PdhOpenQueryW(null, IntPtr.Zero, out IntPtr query), "PdhOpenQuery");
         try
         {
-            Check(PdhAddEnglishCounterW(query, CounterPath, IntPtr.Zero, out IntPtr counter), "PdhAddEnglishCounter(" + CounterPath + ")");
+            Check(PdhAddEnglishCounterW(query, _counterPath, IntPtr.Zero, out IntPtr counter), "PdhAddEnglishCounter(" + _counterPath + ")");
             uint rc = PdhCollectQueryData(query);
             if (rc == PdhNoData) return new Dictionary<GpuInstance, long>();
             Check(rc, "PdhCollectQueryData");

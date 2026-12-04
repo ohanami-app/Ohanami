@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 namespace Ohanami.Core.Native;
 
 /// <summary>
-/// ネイティブ DLL(ORT、CUDA、cuDNN)を「アプリのディレクトリから」読むための、プロセスの設定と、ロード済みモジュールの取得
+/// ネイティブ DLL(ORT、DirectML)を「アプリのディレクトリから」読むための、プロセスの設定と、ロード済みモジュールの取得
 /// (ADR 0015)。判定そのものは <see cref="NativeSelfCheck"/>(純粋な関数)。
 /// </summary>
 internal static class NativeRuntime
@@ -51,14 +51,14 @@ internal static class NativeRuntime
         string full = NativeSelfCheck.NormalizeDirectory(nativeDirectory);
         string? configured = ConfiguredDirectory;
         if (configured is null)
-            throw new NativeRuntimeException($"NativeRuntime.Configure({nativeDirectory}) が呼ばれていない(プロセスで最初に 1 度、ORT や CUDA の DLL を読む前に呼ぶ。OhanamiCore.OpenAsync の仕事)。");
+            throw new NativeRuntimeException($"NativeRuntime.Configure({nativeDirectory}) が呼ばれていない(プロセスで最初に 1 度、ORT や DirectML の DLL を読む前に呼ぶ。OhanamiCore.OpenAsync の仕事)。");
         if (!string.Equals(configured, full, StringComparison.OrdinalIgnoreCase))
             throw new NativeRuntimeException($"NativeRuntime.Configure は別のディレクトリで設定済み: 設定済み {configured}、今回の指定 {full}。");
     }
 
     /// <summary>
     /// このプロセスの DLL の検索パスを、アプリのディレクトリ + <paramref name="nativeDirectory"/> + System32 だけにする(PATH を検索から外す)。
-    /// ORT や CUDA の DLL を読み込む前(<c>OhanamiCore.OpenAsync</c> の最初)に 1 度呼ぶ。プロセス全体の設定で、元に戻せない。
+    /// ORT や DirectML の DLL を読み込む前(<c>OhanamiCore.OpenAsync</c> の最初)に 1 度呼ぶ。プロセス全体の設定で、元に戻せない。
     /// 同じディレクトリで 2 回目に呼んでも何もしない(何度呼んでも同じ状態)。別のディレクトリで呼ぶと <see cref="NativeRuntimeException"/>。
     /// 失敗したら <see cref="NativeRuntimeException"/>(黙って PATH 頼みで進まない)。
     /// </summary>
@@ -96,7 +96,7 @@ internal static class NativeRuntime
     /// <summary>
     /// GPU のセッションを作る前の事前検査: <see cref="NativeSelfCheck.RequiredFiles"/> がすべてアプリのディレクトリにあることを確かめる。
     /// 足りなければ、足りないファイル名を挙げて <see cref="NativeRuntimeException"/>。
-    /// ORT が、cuDNN が見つからない状況によってはプロセスごと異常終了する(例外にならない)ことがあるため、ORT を呼ぶ前に止める。
+    /// DirectML.dll が無いと、ORT は System32 の物を黙って読むため、ORT を呼ぶ前に止める。
     /// </summary>
     public static void VerifyRequiredFiles(string nativeDirectory)
     {
@@ -111,7 +111,7 @@ internal static class NativeRuntime
         {
             throw new NativeRuntimeException(
                 $"アプリのディレクトリ({full})に、GPU の実行に必要な DLL が無い: {string.Join(", ", missing)}。" +
-                "PATH に CUDA Toolkit があると動いてしまうことがあるが、同梱の漏れとして扱う(別の PC では動かない)。");
+                "Windows に入っている DirectML.dll で動いてしまうことがあるが、同梱の漏れとして扱う(Windows の版によって動作が変わる)。");
         }
     }
 

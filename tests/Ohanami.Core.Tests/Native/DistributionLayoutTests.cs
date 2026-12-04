@@ -146,10 +146,9 @@ public sealed class DistributionLayoutTests
         Assert.Empty(copied.Except(topLevel));                                                   // 表に無いものは、配布物に入れられない
 
         // 表の側の同梱物(第三者のバイナリのうち、runtime/ から来るもの)は、ビルドが名前でコピーするものと同じ集合
-        Assert.Equal(cuda.Where(n => n.StartsWith("cudnn", StringComparison.Ordinal)).Order(StringComparer.Ordinal),
-                     rows.Where(r => r.Source == "cudnn").Select(r => r.Path).Order(StringComparer.Ordinal));
-        Assert.Equal(cuda.Where(n => !n.StartsWith("cudnn", StringComparison.Ordinal)).Order(StringComparer.Ordinal),
+        Assert.Equal(cuda.Order(StringComparer.Ordinal),
                      rows.Where(r => r.Source.StartsWith("cuda", StringComparison.Ordinal)).Select(r => r.Path).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(rows, r => r.Source == "cudnn" || r.Path.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));   // cuDNN は配らない
         Assert.Equal(llama.Order(StringComparer.Ordinal), rows.Where(r => r.Source == "llama.cpp").Select(r => r.Path).Order(StringComparer.Ordinal));
         Assert.Equal(vc.Order(StringComparer.Ordinal), rows.Where(r => r.Source.StartsWith("vc++", StringComparison.Ordinal)).Select(r => r.Path).Order(StringComparer.Ordinal));
     }
@@ -166,18 +165,37 @@ public sealed class DistributionLayoutTests
     }
 
     [Fact]
-    public void The_cudnn_files_are_the_seven_the_startup_check_requires()
+    public void The_cuda_files_are_the_three_llama_server_needs_and_cudnn_is_gone()
     {
-        HashSet<string> cuda = TargetsFileNames("OhanamiCudaRuntime.targets", "OhanamiCudaFile").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string[] expected = ["cublas64_13.dll", "cublasLt64_13.dll", "cudart64_13.dll"];
+        List<string> cuda = TargetsFileNames("OhanamiCudaRuntime.targets", "OhanamiCudaFile");
+        Assert.Equal(expected.Order(StringComparer.Ordinal), cuda.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(cuda, n => n.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(NativeSelfCheck.RequiredFiles, n => n.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain("OhanamiCudnnVersionDir", File.ReadAllText(Repo("build", "OhanamiCudaRuntime.targets")), StringComparison.Ordinal);
+    }
 
-        string[] cudnnInBuild = [.. cuda.Where(n => n.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)];
-        string[] cudnnRequired = [.. NativeSelfCheck.RequiredFiles.Where(n => n.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)];
-        Assert.Equal(7, cudnnInBuild.Length);
-        Assert.Equal(cudnnRequired, cudnnInBuild);
+    [Fact]
+    public void DirectML_dll_is_copied_by_name_from_the_package_and_is_in_the_allowed_table_and_the_versions_agree()
+    {
+        XElement project = XDocument.Load(Repo("build", "OhanamiDirectML.targets")).Root!;
+        string version = project.Descendants("OhanamiDirectMLVersion").First().Value;
+        XElement content = project.Descendants("Content").Single();
+        Assert.Equal("DirectML.dll", (string?)content.Attribute("Link"));
+        Assert.Equal("$(OhanamiDirectMLFilePath)", (string?)content.Attribute("Include"));
+        Assert.EndsWith(@"\bin\x64-win\DirectML.dll", project.Descendants("OhanamiDirectMLFilePath").Single().Value, StringComparison.Ordinal);   // pdb・デバッグ版は置かない
 
-        // 起動の検査が要求する CUDA 系(cuBLAS・cuBLASLt)も、ビルドがコピーする
-        foreach (string n in NativeSelfCheck.RequiredFiles.Where(n => n.StartsWith("cublas", StringComparison.OrdinalIgnoreCase)))
-            Assert.Contains(n, cuda);
+        List<Row> rows = ReadTable();
+        Row row = rows.Single(r => r.Path == "DirectML.dll");
+        Assert.Equal("directml (NuGet)", row.Source);
+        Assert.Matches("^[0-9a-f]{64}$", row.Sha256);
+        Assert.Single(rows, r => r.Source == "directml (NuGet)");
+
+        // 版は 3 か所(Core.csproj の PackageReference・targets の既定値・起動の自己検査の定数)で同じ
+        XElement csproj = XDocument.Load(Repo("src", "Ohanami.Core", "Ohanami.Core.csproj")).Root!;
+        string packaged = csproj.Descendants("PackageReference").Single(e => (string?)e.Attribute("Include") == "Microsoft.AI.DirectML").Attribute("Version")!.Value;
+        Assert.Equal(version, packaged);
+        Assert.Equal(NativeSelfCheck.ExpectedDirectMLVersion, version);
     }
 
     [Fact]

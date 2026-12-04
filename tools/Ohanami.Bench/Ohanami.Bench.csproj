@@ -3,7 +3,7 @@
   <!--
     検索の回帰ベンチ。製品のコードではなく、手元だけで使う道具(私物の画像と qrels に依存する)。
     製品の SearchService を OhanamiCore 経由で呼び、known-item と precision@10 を測って、前回の結果と比べる。
-    ネイティブ DLL(ORT、CUDA、cuDNN)は、App と同じ「exe の隣に平らに置く」形にする(Core の NativeRuntime.Configure がアプリのディレクトリを見る)。
+    ネイティブ DLL(ORT、DirectML、CUDA の実行時の DLL)は、App と同じ「exe の隣に平らに置く」形にする(Core の NativeRuntime.Configure がアプリのディレクトリを見る)。
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -25,6 +25,7 @@
     <InternalsVisibleTo Include="Ohanami.Bench.Tests" />
   </ItemGroup>
 
+  <Import Project="..\..\build\OhanamiDirectML.targets" />
   <Import Project="..\..\build\OhanamiCudaRuntime.targets" />
   <Import Project="..\..\build\OhanamiVcRuntime.targets" />
 

@@ -41,42 +41,42 @@ internal static class OrtSessions
     public const int ImageSize = Siglip2ImagePreprocessor.Size;
 
     /// <summary>
-    /// 画像側(CUDA EP)のプロバイダーのオプション。**これが実際に ORT に渡す辞書そのもの**で、runs.runtime_json にも同じものを記録する(どの設定で作ったか)。
-    /// <list type="bullet">
-    /// <item><c>use_tf32 = 0</c>: TF32 を使わず、全 GPU 世代で同じ fp32 の計算にする。TF32 は Ampere(RTX 30xx)以降にしか無く、既定のオンのままだと GPU の世代で数値が 2 通りになるため。
-    ///   代価は Run が約 30% 遅い(64 → 82〜85ms。1 万枚で 3〜4 分の差)。CPU との 1−cos の最大は 1.8e-4(オン)→ 2e-11(オフ)。
-    ///   評価の基準線は製品の経路(TF32 オフ)で取る。TF32 オンで取った埋め込みとは 1−cos の最大が 1.2e-3 違う(ADR 0011)。</item>
-    /// <item><c>cudnn_conv_algo_search = HEURISTIC</c>: 既定の EXHAUSTIVE は、初回に大きな作業領域を一時的に確保し、VRAM のピークと起動時間を膨らませる(ADR 0011)。</item>
-    /// </list>
+    /// 画像側(DirectML EP)のプロバイダーのオプション。**これが実際に ORT に渡す値そのもの**で、runs.runtime_json にも同じものを記録する(どの設定で作ったか)。
+    /// <c>device_id</c> は DXGI(EnumAdapters1)の番号で、<see cref="Ohanami.Core.Gpu.GpuSelector"/> が選んだ GPU の番号(ADR 0054)。既定の 0 は使わない
+    /// (0 番が狙った GPU とは限らない)。DirectML EP のそのほかのオプションは、既定のまま。
     /// </summary>
-    public static IReadOnlyDictionary<string, string> ImageCudaProviderOptions(int deviceId = 0) => new Dictionary<string, string>
+    public static IReadOnlyDictionary<string, string> ImageDmlProviderOptions(int deviceId) => new Dictionary<string, string>
     {
         ["device_id"] = deviceId.ToString(CultureInfo.InvariantCulture),
-        ["use_tf32"] = "0",
-        ["cudnn_conv_algo_search"] = "HEURISTIC",
-        ["arena_extend_strategy"] = "kNextPowerOfTwo",
     };
 
-    /// <summary>画像側(GPU)のセッションの設定(プロバイダーのオプションとは別)。runs.runtime_json に記録する。</summary>
+    /// <summary>
+    /// 画像側(GPU)のセッションの設定(プロバイダーのオプションとは別)。runs.runtime_json に記録する。
+    /// <c>enable_mem_pattern = 0</c>・<c>execution_mode = ORT_SEQUENTIAL</c> は、DirectML EP の必須の設定
+    /// (メモリの使い回しの計画と、ノードの並列の実行は、DirectML EP が対応しない。ORT の文書)。
+    /// </summary>
     public static IReadOnlyDictionary<string, string> ImageSessionSettings() => new Dictionary<string, string>
     {
         ["intra_op_threads"] = ImageIntraOpThreads.ToString(CultureInfo.InvariantCulture),
         ["inter_op_threads"] = "1",
         ["graph_optimization_level"] = "ORT_ENABLE_ALL",
+        ["enable_mem_pattern"] = "0",
+        ["execution_mode"] = "ORT_SEQUENTIAL",
         ["session.disable_cpu_ep_fallback"] = "1",
     };
 
-    /// <summary>画像側を CUDA EP で開く。CPU にノードが落ちたらセッション作成を失敗させる(黙って遅くならない)。設定は <see cref="ImageCudaProviderOptions"/>。</summary>
-    public static InferenceSession OpenImageCuda(string visualOnnxPath, int deviceId = 0) => TranslateNativeFailure(() => OpenImageCudaCore(visualOnnxPath, deviceId));
+    /// <summary>画像側を DirectML EP で開く。CPU にノードが落ちたらセッション作成を失敗させる(黙って遅くならない)。設定は <see cref="ImageDmlProviderOptions"/> と <see cref="ImageSessionSettings"/>。</summary>
+    public static InferenceSession OpenImageDml(string visualOnnxPath, int deviceId) => TranslateNativeFailure(() => OpenImageDmlCore(visualOnnxPath, deviceId));
 
-    private static InferenceSession OpenImageCudaCore(string visualOnnxPath, int deviceId)
+    private static InferenceSession OpenImageDmlCore(string visualOnnxPath, int deviceId)
     {
         using var so = NewOptions(ImageIntraOpThreads);
-        // CUDA EP で扱えないノードが CPU に黙って落ちて遅くなるのを、例外にして止める。cuDNN の欠落を守るものではない(それは自己検査)。
+        // DirectML EP の必須の設定。同時に Run を呼ばない(エンコーダが 1 本のワーカーから、排他して呼ぶ)ことも、同じ制約から来る
+        so.EnableMemoryPattern = false;
+        so.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+        // DirectML EP で扱えないノードが CPU に黙って落ちて遅くなるのを、例外にして止める
         so.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
-        using var cuda = new OrtCUDAProviderOptions();
-        cuda.UpdateOptions(new Dictionary<string, string>(ImageCudaProviderOptions(deviceId)));
-        so.AppendExecutionProvider_CUDA(cuda);
+        so.AppendExecutionProvider_DML(deviceId);
         InferenceSession session = new(visualOnnxPath, so);
         try
         {
@@ -161,8 +161,9 @@ internal static class OrtSessions
     /// ORT の環境とセッションは、必ずここを通して作る(<c>OrtEnv.Instance()</c> を直接呼ばない。見張りのテストがある)。
     /// <list type="bullet">
     /// <item>止める API は、環境ができてから呼ぶ作りで、環境を作る前には呼べない。だから、環境を作る瞬間に出るイベントは止められない。止まるのは、そのあとのイベント(セッションの作成・推論・破棄)から。
-    ///   止められないのは ProcessInfo(ORT の版・デバッガーの有無・公式ビルドか・サービスの名前。1.31.1 は CPU の名前・論理プロセッサの数・メモリの量も)、
-    ///   RegisterEpLibraryStart/End(実行プロバイダーのライブラリの名前)、DriverInfo(表示アダプターの全部、単体と内蔵の名前とドライバの版)。README にも同じ内容を書く。</item>
+    ///   止められないのは ProcessInfo(ORT の版・デバッガーの有無・公式ビルドか・サービスの名前。同梱の 1.24.4 には CPU の名前・メモリの量は無い)、
+    ///   RegisterEpLibraryStart/End(実行プロバイダーのライブラリの名前)、DriverInfo(表示アダプターの全部、単体と内蔵の名前とドライバの版)。README にも同じ内容を書く。
+    ///   DirectML.dll は、ORT とは別の ETW のプロバイダー(Microsoft.Windows.AI.MachineLearning.Dml)を持ち、この API では止まらない(ADR 0053・0055)。</item>
     /// <item>止めた状態は、ETW のセッションがこのプロセスの途中から始まると、ORT 自身が元に戻す(有効化の通知が、内部の旗を上書きする)。
     ///   そのため 1 回だけでなく、セッションを作るたびに呼び直す。呼びは内部の旗(bool)を false にするだけで、状態も費用も増えない。
     ///   呼び直しで止まるのは、そのあとに作るセッション。作ったあとの Run の途中で始まった ETW のセッションには、次にここを通るまで、イベントが出る。</item>

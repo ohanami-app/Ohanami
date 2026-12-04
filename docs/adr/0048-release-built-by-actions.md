@@ -11,7 +11,7 @@
 
 技術の制約と代償は、次のとおり。
 
-- zip は約 1.1GB で、CUDA・cuDNN などの NVIDIA の DLL を含む(0042)。これらは Git に入れず、スクリプトで一次の配布元から取る(0046)。VC++ ランタイムの DLL は、Visual Studio の再配布のフォルダから取る(0044)。
+- zip は約 1.1GB で、CUDA などの NVIDIA の DLL と DirectML の DLL を含む(0042・0055)。これらは Git に入れず、スクリプトで一次の配布元から取る(0046)。VC++ ランタイムの DLL は、Visual Studio の再配布のフォルダから取る(0044)。
 - 許可の表(`tools/release/allowed-files.tsv`)の .NET のランタイムの SHA-256 は、特定の SDK で作った値である。
 
 ## 決定

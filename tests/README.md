@@ -13,13 +13,13 @@
 
 ## 最初に 1 回: 要るファイルを置く
 
-`runtime/` と `models/` のファイルは、Git に入っていない。次で取って置く(ネットワークに出るのは、このスクリプトだけ。取る先は、GitHub の llama.cpp のリリース、NVIDIA の配布元、Hugging Face の timm のリポジトリ)。
+`runtime/` と `models/` のファイルは、Git に入っていない。次で取って置く(ネットワークに出るのは、このスクリプトだけ。取る先は、GitHub の llama.cpp のリリースと、Hugging Face の timm のリポジトリ)。
 
 ```
 pwsh tools/runtime/Get-Runtime.ps1
 ```
 
-- `runtime/llama.cpp/b12110/`(llama.cpp と CUDA の DLL)と `runtime/cudnn/9.28.0.42_cuda13/`(cuDNN)を取る(zip で約 1.9GB。置くのは約 1.2GB)。zip の SHA-256 と、置くファイルの SHA-256(`tools/release/allowed-files.tsv`)を確かめ、1 つでも違えば止まる。
+- `runtime/llama.cpp/b12110/`(llama.cpp と CUDA の DLL)を取る(zip で約 0.6GB。置くのは約 0.7GB)。zip の SHA-256 と、置くファイルの SHA-256(`tools/release/allowed-files.tsv`)を確かめ、1 つでも違えば止まる。
 - `models/ViT-SO400M-16-SigLIP2-384__ohanami/textual/tokenizer.json`(約 34MB)を取る。SHA-256 は `models/MANIFEST.tsv` と同じで、テストも、これで確かめる。
 - VC++ ランタイムの 5 つの DLL(`runtime/vcruntime/14.44.35211_x64/`)は、取らない。Visual Studio 2022 または Build Tools の、再配布のフォルダから、表と SHA-256 が同じ物を探して写す。見つからなければ、取り方を案内して終了コード 1 で止まる。
 - 置き場に、同じ名前で中身の違うファイルがあれば止まる(`-Force` で上書き)。そろっていれば、何も取らない。`-SkipRuntime`・`-SkipTokenizer`・`-SkipVc` で、一部を省ける(`Get-Help tools/runtime/Get-Runtime.ps1` に、オプションの一覧がある)。
@@ -65,11 +65,11 @@ dotnet test --project tests/Ohanami.Core.Tests --filter-trait "Category=Private"
 |---|---|
 | `OHANAMI_MODELS_DIR` | `models/` の場所。未指定ならリポジトリのルートの `models/`。git の worktree はモデルのファイルを持たないので、元のリポジトリの `models/` を指す。`Get-Runtime.ps1` も、これを見る |
 | `OHANAMI_RUNTIME_DIR` | `runtime/` の場所。未指定ならリポジトリのルートの `runtime/`。App のビルドと、GPU のテストのビルドで使う。`Get-Runtime.ps1` も、これを見る |
-| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。**ビルドにも効く**: `1` でビルドしたときだけ、テストの exe の隣に CUDA・cuDNN・VC++ ランタイムの DLL をコピーする(`build/OhanamiCudaRuntime.targets`) |
+| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。**ビルドにも効く**: `1` でビルドしたときだけ、テストの exe の隣に CUDA の実行時の DLL(llama.cpp の同梱物)・VC++ ランタイムの DLL をコピーする(`build/OhanamiCudaRuntime.targets`)。DirectML.dll は、このフラグに関わらず、NuGet のパッケージからコピーされる(`build/OhanamiDirectML.targets`) |
 
 ## GPU のテストの実行手順(手元専用。テストを回す CI は無い。GitHub Actions は、配布の zip を作るだけ: ADR 0048)
 
-1. GPU を使う他のプロセス(llama-server など)を止める。VRAM は GPU 全体(`nvidia-smi`)で測るので、他のプロセスの変動が混ざる。
+1. GPU を使う他のプロセス(llama-server など)を止める。VRAM はこのテストのプロセスの専用+共有メモリ(性能カウンタ)で測るので、他のプロセスの変動は混ざらないが、Run の時間は他の GPU の処理で延びる。
 2. 環境変数を設定して実行する(PowerShell)。
 
 ```

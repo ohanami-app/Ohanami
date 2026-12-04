@@ -10,7 +10,7 @@
 
 ```
 # 環境変数: OHANAMI_IMAGES_DIR = 画像のフォルダ(読み取りだけ)、OHANAMI_MODELS_DIR = models/ に当たるディレクトリ
-# ビルドに OHANAMI_RUNTIME_DIR(CUDA / cuDNN の DLL の置き場。App と同じ)が要る
+# ビルドに OHANAMI_RUNTIME_DIR(CUDA の実行時の DLL の置き場。App と同じ)が要る
 dotnet run --project tools/Ohanami.Bench -- run --label before-change   # 走査・埋め込み(済みは再利用)・測定・保存。基準線があれば比較まで
 dotnet run --project tools/Ohanami.Bench -- baseline                    # 直近の run を基準線にする
 dotnet run --project tools/Ohanami.Bench -- compare                     # 基準線と直近の run を比べ、下がったクエリを一覧にする

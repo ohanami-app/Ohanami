@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.ML.OnnxRuntime;
+using Ohanami.Core.Gpu;
 using Ohanami.Core.Models;
 using Ohanami.Core.Native;
 
@@ -19,8 +20,8 @@ internal interface IImageSession : IDisposable
     float[] Run(float[] chwTensor);
 }
 
-/// <summary>セッションを作った結果。GPU の画像エンコーダを作ったときは自己検査の結果が付く。</summary>
-internal sealed record ImageSessionCreation(IImageSession Session, SelfCheckReport? SelfCheck);
+/// <summary>セッションを作った結果。GPU の画像エンコーダを作ったときは、自己検査の結果と、使った GPU が付く。</summary>
+internal sealed record ImageSessionCreation(IImageSession Session, SelfCheckReport? SelfCheck, SelectedGpu? Gpu = null);
 
 /// <summary>画像側のセッションを(再)作成するもの。作り直しのたびに同じ手順(GPU なら自己検査まで)を行う。</summary>
 internal interface IImageSessionFactory
@@ -29,10 +30,10 @@ internal interface IImageSessionFactory
 }
 
 /// <summary>
-/// SigLIP2 の画像側(GPU、CUDA EP)。最初に必要になったときに作り、Pause やジョブの切り替えで Dispose する(再開時に作り直す。作成 1.3〜1.6 秒。ADR 0011)。
+/// SigLIP2 の画像側(GPU、DirectML EP)。最初に必要になったときに作り、Pause やジョブの切り替えで Dispose する(再開時に作り直す。作成 1.3〜1.6 秒。ADR 0011)。
 /// 入力は形 [3,384,384] の float32(CHW。<see cref="Siglip2ImagePreprocessor.ToTensor"/> の結果)、出力は L2 正規化した 1152 次元。
 /// <list type="bullet">
-/// <item>作成の手順(GPU): <c>NativeRuntime.RequireConfigured</c> → <c>VerifyRequiredFiles</c> → セッション作成 → ダミー入力(0)で 1 回 Run
+/// <item>作成の手順(GPU): <c>NativeRuntime.RequireConfigured</c> → <c>VerifyRequiredFiles</c> → GPU を選ぶ(<see cref="GpuSelector"/>。VRAM の線なし)→ セッション作成 → ダミー入力(0)で 1 回 Run
 ///   → <c>NativeSelfCheck.Evaluate</c>。自己検査に失敗したら <see cref="NativeRuntimeException"/>(1 枚も書かせない)。結果は <see cref="SelfCheck"/>。</item>
 /// <item>Run の例外(<see cref="ImageRunException"/>)では、セッションを Dispose → 作り直し(自己検査も含む)→ その 1 枚を 1 回だけ再試行する。
 ///   再試行しても失敗なら、その例外を呼び出し側に返す(その画像を failed にして先へ進む)。作り直し自体の失敗は、そのまま例外(致命的)。</item>
@@ -49,6 +50,9 @@ internal sealed class Siglip2ImageEncoder : IDisposable
     /// <summary>直近に作ったセッションの自己検査の結果(GPU のとき。偽物や CPU の工場では null)。</summary>
     public SelfCheckReport? SelfCheck { get; private set; }
 
+    /// <summary>直近に作ったセッションが使っている GPU(GPU のとき。偽物や CPU の工場では null)。</summary>
+    public SelectedGpu? Gpu { get; private set; }
+
     /// <summary>Run の失敗でセッションを作り直した回数(診断用)。</summary>
     public int RecreateCount { get; private set; }
 
@@ -63,20 +67,22 @@ internal sealed class Siglip2ImageEncoder : IDisposable
         ImageSessionCreation first = factory.Create();
         _session = first.Session;
         SelfCheck = first.SelfCheck;
+        Gpu = first.Gpu;
     }
 
     /// <summary>
     /// GPU の画像エンコーダを作る。<paramref name="nativeDirectory"/> は <c>NativeRuntime.Configure</c> に渡したディレクトリ
-    /// (ORT・CUDA・cuDNN の DLL が平らにある、exe のディレクトリ)。Configure が済んでいなければ <see cref="NativeRuntimeException"/>。
+    /// (ORT・DirectML の DLL が平らにある、exe のディレクトリ)。Configure が済んでいなければ <see cref="NativeRuntimeException"/>。
+    /// <paramref name="log"/> には、GPU の一覧(ログ用の 1 行ずつ)と、選んだ GPU を書く(null なら書かない)。
     /// モデルのハッシュの検証(<see cref="ModelVerifier.VerifyImageSideAsync"/>)は呼び出し側が済ませておく(ここでは存在とサイズだけ確かめる。
     /// ハッシュを読むと、作り直しのたびに 1.7GB を読むことになる)。
     /// </summary>
-    public static Siglip2ImageEncoder Create(string modelDirectory, EmbeddingModelSpec spec, string nativeDirectory)
+    public static Siglip2ImageEncoder Create(string modelDirectory, EmbeddingModelSpec spec, string nativeDirectory, ICoreLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ModelFile visual = spec.File(ModelRole.VisualOnnx);
         ModelVerifier.CheckPresence(modelDirectory, [visual]);
-        return new Siglip2ImageEncoder(new CudaImageSessionFactory(ModelVerifier.PathOf(modelDirectory, visual), nativeDirectory));
+        return new Siglip2ImageEncoder(new DmlImageSessionFactory(ModelVerifier.PathOf(modelDirectory, visual), nativeDirectory, log));
     }
 
     /// <summary>CPU の画像エンコーダ(GPU が要らないテスト用。製品は <see cref="Create"/>)。</summary>
@@ -104,7 +110,7 @@ internal sealed class Siglip2ImageEncoder : IDisposable
             }
             catch (ImageRunException first)
             {
-                // セッションを捨てて作り直し、この 1 枚だけを 1 回だけ再試行する(CUDA の一時的な失敗などから回復するため)
+                // セッションを捨てて作り直し、この 1 枚だけを 1 回だけ再試行する(GPU の一時的な失敗などから回復するため)
                 _session.Dispose();
                 RecreateCount++;
                 LastRecreateReason = first.Message;
@@ -120,6 +126,7 @@ internal sealed class Siglip2ImageEncoder : IDisposable
                 }
                 _session = again.Session;
                 SelfCheck = again.SelfCheck ?? SelfCheck;
+                Gpu = again.Gpu ?? Gpu;
                 try
                 {
                     return Embeddings.L2Normalize(_session.Run(chwTensor));
@@ -143,54 +150,78 @@ internal sealed class Siglip2ImageEncoder : IDisposable
     }
 }
 
-/// <summary>GPU(CUDA EP)の画像セッションを、Configure 済みの確認 → 必要ファイルの確認 → 作成 → ダミー入力で 1 回 Run → 自己検査、の順で作る。</summary>
-internal sealed class CudaImageSessionFactory : IImageSessionFactory
+/// <summary>
+/// GPU(DirectML EP)の画像セッションを、Configure 済みの確認 → 必要ファイルの確認 → GPU を選ぶ → 作成 → ダミー入力で 1 回 Run → 自己検査、の順で作る。
+/// GPU は、VRAM の線なし(<see cref="GpuSelector.NoMinimum"/>)で選ぶ: 線で止めるのは VLM の段だけ(ADR 0054)。
+/// </summary>
+internal sealed class DmlImageSessionFactory : IImageSessionFactory
 {
     private readonly string _visualOnnxPath;
     private readonly string _nativeDirectory;
+    private readonly ICoreLog? _log;
 
-    public CudaImageSessionFactory(string visualOnnxPath, string nativeDirectory)
+    public DmlImageSessionFactory(string visualOnnxPath, string nativeDirectory, ICoreLog? log = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(visualOnnxPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(nativeDirectory);
         _visualOnnxPath = visualOnnxPath;
         _nativeDirectory = nativeDirectory;
+        _log = log;
     }
 
     public ImageSessionCreation Create()
     {
         // 1. 検索パスの設定が済んでいること(PATH の DLL に黙って頼らない)
         NativeRuntime.RequireConfigured(_nativeDirectory);
-        // 2. 必要な DLL が exe のディレクトリに平らに揃っていること(足りないと ORT がプロセスごと落ちることがあるので、ORT を呼ぶ前に)
+        // 2. 必要な DLL が exe のディレクトリに平らに揃っていること(DirectML.dll が無いと、ORT は Windows の物を黙って読むので、ORT を呼ぶ前に)
         NativeRuntime.VerifyRequiredFiles(_nativeDirectory);
-        // 3. セッション作成(CPU に落ちるノードがあれば失敗)
-        InferenceSession session = OrtSessions.OpenImageCuda(_visualOnnxPath);
+        // 3. 使う GPU を選ぶ(DXGI の番号が device_id)。選べなければ、理由の文で止める
+        SelectedGpu gpu = SelectGpu();
+        // 4. セッション作成(CPU に落ちるノードがあれば失敗)
+        InferenceSession session = OrtSessions.OpenImageDml(_visualOnnxPath, gpu.DxgiIndex);
         try
         {
-            // 4. ダミー入力(0)で 1 回 Run。cuDNN などの DLL は最初の Run でロードされる。欠落は、ここで例外になる
+            // 5. ダミー入力(0)で 1 回 Run。DirectML の初期化は、ここまでに終わっているが、最初の Run で、GPU 側の準備が済む
             try
             {
                 OrtSessions.RunImage(session, new float[3 * Siglip2ImagePreprocessor.Size * Siglip2ImagePreprocessor.Size]);
             }
             catch (OnnxRuntimeException e)
             {
-                throw new NativeRuntimeException($"GPU の最初の Run に失敗した(cuDNN などの DLL の欠落、またはドライバの問題の可能性): {e.Message}", e);
+                throw new NativeRuntimeException($"GPU の最初の Run に失敗した(DirectML か GPU のドライバの問題の可能性): {e.Message}", e);
             }
 
-            // 5. 自己検査: ロードされた cu* / nv* / onnxruntime* の DLL がアプリのディレクトリから読まれていること
+            // 6. 自己検査: ロードされた directml* / onnxruntime* の DLL がアプリのディレクトリから読まれていて、DirectML.dll が同梱の版であること
             SelfCheckReport report = NativeSelfCheck.Evaluate(
                 OrtSessions.EnsureEnv().GetVersionString(), NativeRuntime.CaptureLoadedModules(), _nativeDirectory, Environment.SystemDirectory);
             if (!report.Passed)
             {
                 throw new NativeRuntimeException("GPU の自己検査に失敗した: " + string.Join(" / ", report.Violations));
             }
-            return new ImageSessionCreation(new OrtImageSession(session), report);
+            return new ImageSessionCreation(new OrtImageSession(session), report, gpu);
         }
         catch
         {
             session.Dispose();
             throw;
         }
+    }
+
+    private SelectedGpu SelectGpu()
+    {
+        GpuInspection inspection = GpuSelector.Inspect(GpuSelector.NoMinimum);
+        if (_log is not null)
+        {
+            foreach (string line in inspection.AdapterLines) _log.Info(line);
+        }
+        GpuSelection selection = inspection.Selection;
+        if (selection.Gpu is not { } gpu)
+        {
+            _log?.Warning($"GPU を選べなかった({selection.Failure}): {selection.Message}");
+            throw new NativeRuntimeException(selection.Message, selection.Error ?? new InvalidOperationException(selection.Failure.ToString()), NativeFailureKind.GpuUnavailable);
+        }
+        _log?.Info($"画像の埋め込みに使う GPU: {gpu}");
+        return gpu;
     }
 }
 

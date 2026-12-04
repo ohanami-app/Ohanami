@@ -181,7 +181,7 @@ public sealed class LlamaServerTests
         LlamaServerException ex = await Assert.ThrowsAsync<LlamaServerException>(() => LlamaServer.StartAsync(
             FakeLlama.Launch(dir, FakeLlama.Env(("FAKE_LLAMA_CUDA_INIT_FAILED", "1"), ("FAKE_LLAMA_START_DELAY_MS", "300"))), guard, log, Ct));
 
-        Assert.Equal(Ohanami.Core.Native.NativeFailure.GpuUnavailableMessage, ex.Message);
+        Assert.Equal(Ohanami.Core.Native.NativeFailure.VlmGpuUnavailableMessage, ex.Message);
         Assert.Contains(log.Messages, m => m.StartsWith("WARN", StringComparison.Ordinal) && m.Contains("CUDA を初期化できなかった", StringComparison.Ordinal));
         Assert.False(File.Exists(guard.PidFilePath));   // 起動を失敗にしたとき、プロセスは残らない
     }

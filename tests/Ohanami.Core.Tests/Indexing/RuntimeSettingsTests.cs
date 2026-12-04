@@ -2,34 +2,36 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using Ohanami.Core.Embedding;
+using Ohanami.Core.Gpu;
 using Ohanami.Core.Indexing;
+using Ohanami.Core.Native;
 using Xunit;
 
 namespace Ohanami.Core.Tests.Indexing;
 
-/// <summary>実行の設定の記録(runs.runtime_json の settings)と、画像側 GPU のプロバイダーのオプション(TF32 を切る)。</summary>
+/// <summary>実行の設定の記録(runs.runtime_json)と、画像側 GPU(DirectML EP)のプロバイダーのオプション。</summary>
 public sealed class RuntimeSettingsTests
 {
+    private static readonly SelectedGpu Gpu = new("Test GPU", 0x1_0000_ABCDL, 1, 8UL * 1024 * 1024 * 1024, "32.0.15.1234");
+
     [Fact]
-    public void Image_cuda_provider_options_turn_tf32_off_and_use_heuristic_conv_search()
+    public void Image_dml_provider_options_carry_only_the_device_id()
     {
-        IReadOnlyDictionary<string, string> o = OrtSessions.ImageCudaProviderOptions();
-        Assert.Equal("0", o["use_tf32"]);   // 全 GPU 世代で同じ fp32 の計算にする(TF32 は Ampere 以降にしか無い)
-        Assert.Equal("HEURISTIC", o["cudnn_conv_algo_search"]);
-        Assert.Equal("kNextPowerOfTwo", o["arena_extend_strategy"]);
+        IReadOnlyDictionary<string, string> o = OrtSessions.ImageDmlProviderOptions(0);
+        Assert.Equal(["device_id"], o.Keys.ToArray());
         Assert.Equal("0", o["device_id"]);
-        Assert.Equal("3", OrtSessions.ImageCudaProviderOptions(3)["device_id"]);
+        Assert.Equal("3", OrtSessions.ImageDmlProviderOptions(3)["device_id"]);
     }
 
     [Fact]
-    public void Real_embedder_reports_the_provider_options_it_passes_to_ort_in_a_flat_dictionary()
+    public void Image_session_settings_name_the_dml_requirements()
     {
-        // 継ぎ目の実物(包み)が報告する設定は、OrtSessions が実際に ORT に渡す辞書と同じ内容
-        var settings = new Dictionary<string, string>();
-        foreach (var kv in OrtSessions.ImageCudaProviderOptions()) settings["cuda." + kv.Key] = kv.Value;
-        Assert.Equal("0", settings["cuda.use_tf32"]);
-        Assert.Equal("2", OrtSessions.ImageSessionSettings()["intra_op_threads"]);
-        Assert.Equal("1", OrtSessions.ImageSessionSettings()["session.disable_cpu_ep_fallback"]);
+        // DirectML EP の条件: メモリパターンを切り、実行を直列にする(並行の Run をしない)
+        IReadOnlyDictionary<string, string> s = OrtSessions.ImageSessionSettings();
+        Assert.Equal("0", s["enable_mem_pattern"]);
+        Assert.Equal("ORT_SEQUENTIAL", s["execution_mode"]);
+        Assert.Equal("2", s["intra_op_threads"]);
+        Assert.Equal("1", s["session.disable_cpu_ep_fallback"]);
     }
 
     [Fact]
@@ -37,19 +39,18 @@ public sealed class RuntimeSettingsTests
     {
         var settings = new Dictionary<string, string>
         {
-            ["cuda.use_tf32"] = "0",
-            ["cuda.cudnn_conv_algo_search"] = "HEURISTIC",
             ["session.intra_op_threads"] = "2",
+            ["dml.device_id"] = "1",
+            ["session.enable_mem_pattern"] = "0",
         };
 
-        string json = RuntimeInfo.RuntimeJson(null, "CUDAExecutionProvider", settings);
+        string json = RuntimeInfo.RuntimeJson(null, RuntimeInfo.DmlExecutionProvider, settings);
 
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement s = doc.RootElement.GetProperty("settings");
-        Assert.Equal("0", s.GetProperty("cuda.use_tf32").GetString());
-        Assert.Equal("HEURISTIC", s.GetProperty("cuda.cudnn_conv_algo_search").GetString());
-        Assert.Equal(["cuda.cudnn_conv_algo_search", "cuda.use_tf32", "session.intra_op_threads"], s.EnumerateObject().Select(p => p.Name).ToArray());
-        Assert.Equal("CUDAExecutionProvider", doc.RootElement.GetProperty("execution_provider").GetString());
+        Assert.Equal("1", s.GetProperty("dml.device_id").GetString());
+        Assert.Equal(["dml.device_id", "session.enable_mem_pattern", "session.intra_op_threads"], s.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal("DmlExecutionProvider", doc.RootElement.GetProperty("execution_provider").GetString());
     }
 
     [Fact]
@@ -58,5 +59,43 @@ public sealed class RuntimeSettingsTests
         using JsonDocument doc = JsonDocument.Parse(RuntimeInfo.RuntimeJson(null, "unknown"));
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("settings").ValueKind);
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("self_check").ValueKind);
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("method").ValueKind);
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("ort_version").ValueKind);
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("directml").ValueKind);
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("gpu").ValueKind);
+    }
+
+    [Fact]
+    public void Runtime_json_records_the_method_the_ort_version_the_directml_dll_and_the_gpu()
+    {
+        var report = new SelfCheckReport(
+            true, "1.24.4",
+            [new LoadedModule("DirectML.dll", @"C:pp\DirectML.dll", "1.15.4+241025-1615.1.dml-1.15.fac7597"), new LoadedModule("onnxruntime.dll", @"C:pp\onnxruntime.dll", "1.24.4")],
+            []);
+
+        string json = RuntimeInfo.RuntimeJson(report, RuntimeInfo.DmlExecutionProvider, null, Gpu);
+
+        using JsonDocument doc = JsonDocument.Parse(json);
+        JsonElement root = doc.RootElement;
+        Assert.Equal("DirectML", root.GetProperty("method").GetString());
+        Assert.Equal("1.24.4", root.GetProperty("ort_version").GetString());
+        JsonElement dml = root.GetProperty("directml");
+        Assert.Equal(@"C:pp\DirectML.dll", dml.GetProperty("path").GetString());
+        Assert.Equal("1.15.4+241025-1615.1.dml-1.15.fac7597", dml.GetProperty("version").GetString());
+        JsonElement gpu = root.GetProperty("gpu");
+        Assert.Equal("Test GPU", gpu.GetProperty("name").GetString());
+        Assert.Equal(GpuIdentity.FormatLuid(Gpu.Luid), gpu.GetProperty("luid").GetString());
+        Assert.Equal("32.0.15.1234", gpu.GetProperty("driver_version").GetString());
+        Assert.Equal(1, gpu.GetProperty("dxgi_index").GetInt32());
+        // 既存の鍵は、そのまま
+        Assert.Equal("DmlExecutionProvider", root.GetProperty("execution_provider").GetString());
+        Assert.Equal(JsonValueKind.Object, root.GetProperty("self_check").ValueKind);
+    }
+
+    [Fact]
+    public void Runtime_json_records_a_gpu_whose_driver_version_is_unknown_as_null()
+    {
+        using JsonDocument doc = JsonDocument.Parse(RuntimeInfo.RuntimeJson(null, RuntimeInfo.DmlExecutionProvider, null, Gpu with { DriverVersion = null }));
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("gpu").GetProperty("driver_version").ValueKind);
     }
 }

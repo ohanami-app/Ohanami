@@ -330,7 +330,7 @@ internal sealed class LlamaServer : IAsyncDisposable
     {
         if (!_cudaInitFailed) return;
         _log.Warning($"llama-server が CUDA を初期化できなかった(CPU では動かさず、失敗にする)。ログ: {LogPath}");
-        throw new LlamaServerException(NativeFailure.GpuUnavailableMessage);
+        throw new LlamaServerException(NativeFailure.VlmGpuUnavailableMessage);
     }
 
     private async Task WaitHealthyAsync(TimeSpan timeout, CancellationToken ct)

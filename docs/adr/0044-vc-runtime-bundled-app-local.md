@@ -19,7 +19,7 @@ VC++ のランタイムの DLL を、アプリのフォルダ(exe の隣)に同�
 - 同梱するのは、次の 5 つ(x64。Visual Studio 2022 の再配布ファイル `Microsoft.VC143.CRT`)。ファイルの版は 14.44.35211.0。変更せずに置く。
   `msvcp140.dll`・`msvcp140_1.dll`・`msvcp140_atomic_wait.dll`・`vcruntime140.dll`・`vcruntime140_1.dll`(合計 818,320 バイト)
 - 取得元は、Visual Studio 2022 の再配布のフォルダ(`VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT\`)。Microsoft の署名(Authenticode)が有効なことを確かめる。OS の System32 にある DLL や、debug 版・`onecore` の変種は、再配布の対象でないので使わない。
-- 置き場は `runtime/vcruntime/<版>/`(Git に入れない。cuDNN と同じ)。同じフォルダの `SOURCE.txt` に、取得元・版・SHA-256 を書く。
+- 置き場は `runtime/vcruntime/<版>/`(Git に入れない。CUDA のランタイムと同じ)。同じフォルダの `SOURCE.txt` に、取得元・版・SHA-256 を書く。
 - ビルドが、名前を 1 つずつ指定して exe の隣にコピーする(`build/OhanamiVcRuntime.targets`)。コピー元が 1 つでも無ければ、ビルドが失敗する。開発のビルドも配布も同じ置き方である(0042)。
 - 配布物に入ってよいファイルとして、許可の表(`tools/release/allowed-files.tsv`)に SHA-256 つきで 5 行を足す。
 - 自己検査(0015)は、これらの DLL がどこから・どの版で読まれたかを報告に載せる(`NativeSelfCheck.ReportedPrefixes`)が、違反にはしない。
@@ -94,7 +94,7 @@ Microsoft の文書は、再配布ファイルは、アプリの部品を作っ�
 | 対象 | 同梱なし | アプリのフォルダに 5 つを置く |
 |---|---|---|
 | `llama-server.exe`(publish の出力のまま。実物のモデルで起動し、`/health` が 200) | System32(14.51.36247.0) | exe の隣(14.44.35211.0) |
-| アプリのプロセスと同じ設定(0015)で ONNX Runtime・CUDA 実行プロバイダを動かすテスト(5 つすべて) | System32(14.51.36247.0) | アプリのディレクトリ(14.44.35211.0)。テストは通った |
+| アプリのプロセスと同じ設定(0015)で ONNX Runtime・実行プロバイダ(測ったときは CUDA 実行プロバイダ)を動かすテスト(5 つすべて) | System32(14.51.36247.0) | アプリのディレクトリ(14.44.35211.0)。テストは通った |
 
 アプリの側は、0015 の検索パスの設定(アプリのディレクトリ・`AddDllDirectory`・System32)で、アプリのディレクトリが先頭に来る。llama-server は別プロセスなので 0015 の設定の対象外で、通常の探索(exe の隣が先)で拾う。
 
@@ -105,7 +105,7 @@ Microsoft の文書は、再配布ファイルは、アプリの部品を作っ�
 - DLL の更新の責任が、配る側に移る。app-local の DLL は Windows Update で更新されない。VC++ のセキュリティ更新があれば、配布物を作り直す。
 - 同じ名前の DLL が、アプリの DLL より先に、別のモジュール(IME・常駐ソフトの注入など)から System32 の物としてロード済みだと、ローダーは同名のロード済みの物を使う。そのとき System32 の版が 14.44.35207 より古いと、ONNX Runtime が動かない可能性がある(推測。開発機では起きていない)。自己検査の報告に、読み込まれた DLL のパスと版が残るので、原因を追える。
 - 使用許諾条件の 2 つの配布の要件のうち、(2)(利用者への条件)に沿った表示は、配布物の `THIRD-PARTY-NOTICES.md` に書く(0045)。
-- ビルドが、`runtime/vcruntime/<版>/` を要る。ない環境では、ビルドが失敗する(CUDA・cuDNN と同じ)。
+- ビルドが、`runtime/vcruntime/<版>/` を要る。ない環境では、ビルドが失敗する(CUDA のランタイムと同じ)。
 
 ## 見直す合図
 

@@ -20,7 +20,7 @@ pwsh tools/run-app-without-cuda-path.ps1
 |---|---|
 | `OHANAMI_DATA_DIR` | データ(`ohanami.db`・`thumbs\`・`logs\`・`llama-server.pid`)の置き場。既定は `%LOCALAPPDATA%\Ohanami` |
 | `OHANAMI_MODELS_DIR` | `models/` に当たるフォルダ |
-| `OHANAMI_RUNTIME_DIR` | `runtime/` に当たるフォルダ(ビルドが CUDA・cuDNN の DLL を探す場所。`llama-server.exe` も、ここから使える) |
+| `OHANAMI_RUNTIME_DIR` | `runtime/` に当たるフォルダ(ビルドが CUDA の実行時の DLL を探す場所。`llama-server.exe` も、ここから使える) |
 
 普段のデータを混ぜたくないときは、先に `$env:OHANAMI_DATA_DIR = 'D:\tmp\ohanami-try'` を設定してから起動する。
 モデルのファイルが無いと、セットアップの画面が出る(README の「最初の起動」)。以下は、モデルがそろっているものとする。

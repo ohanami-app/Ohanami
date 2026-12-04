@@ -27,11 +27,10 @@ public sealed class GetRuntimeScriptTests
     {
         string script = Script();
         string llama = Regex.Match(TargetsProperty("OhanamiCudaRuntime.targets", "OhanamiLlamaDir"), @"llama\.cpp\\[^\\]+").Value;   // llama.cpp\b12110
-        string cudnn = "cudnn\\" + TargetsProperty("OhanamiCudaRuntime.targets", "OhanamiCudnnVersionDir");
         string vc = "vcruntime\\" + TargetsProperty("OhanamiVcRuntime.targets", "OhanamiVcVersionDir");
 
         Assert.Equal(2, Regex.Matches(script, Regex.Escape($"Dest = '{llama}'")).Count);          // llama.cpp の 2 つの zip は、同じ場所に置く
-        Assert.Contains($"Dest = '{cudnn}'", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("cudnn", script, StringComparison.OrdinalIgnoreCase);                // cuDNN は取らない(画像の埋め込みは DirectML)
         Assert.Contains($"$vcDest = '{vc}'", script, StringComparison.Ordinal);
     }
 
@@ -41,7 +40,7 @@ public sealed class GetRuntimeScriptTests
         string script = Script();
         List<string> labels = [.. File.ReadAllLines(Repo("tools", "release", "allowed-files.tsv")).Skip(1).Select(l => l.Split('\t')[2]).Distinct()];
 
-        foreach (string label in new[] { "llama.cpp", "cuda (llama.cpp の同梱物)", "cudnn" })
+        foreach (string label in new[] { "llama.cpp", "cuda (llama.cpp の同梱物)" })
         {
             Assert.Contains(label, labels);
             Assert.Contains($"Label = '{label}'", script, StringComparison.Ordinal);
@@ -70,7 +69,6 @@ public sealed class GetRuntimeScriptTests
         string[] allowedPrefixes =
         [
             "https://github.com/ggml-org/llama.cpp/releases/download/",
-            "https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/windows-x86_64/",
             "https://huggingface.co/timm/ViT-SO400M-16-SigLIP2-384/resolve/",
         ];
         List<string> urls = [.. Regex.Matches(script, @"https?://[^\s'""`)]+").Select(m => m.Value)];
@@ -81,7 +79,7 @@ public sealed class GetRuntimeScriptTests
             Assert.Contains(allowedPrefixes, p => url.StartsWith(p, StringComparison.Ordinal));
         }
 
-        // zip(3 つ)ごとに、SHA-256 の定数がある。tokenizer と合わせて 4 つ
-        Assert.Equal(4, Regex.Matches(script, @"Sha256 = '[0-9a-f]{64}'").Count);
+        // zip(2 つ)ごとに、SHA-256 の定数がある。tokenizer と合わせて 3 つ
+        Assert.Equal(3, Regex.Matches(script, @"Sha256 = '[0-9a-f]{64}'").Count);
     }
 }
