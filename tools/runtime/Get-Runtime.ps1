@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   取るもの(取得元は一次の配布元だけ):
-    1. llama.cpp b12110 の 2 つの zip(GitHub の ggml-org/llama.cpp のリリース)と、cuDNN 9.28.0.42(CUDA 13)の zip(NVIDIA の配布元)。
-       製品が使うファイルだけを取り出して、<runtime>\llama.cpp\b12110\ と <runtime>\cudnn\9.28.0.42_cuda13\ に置く(CUDA の 3 つの DLL は llama.cpp の側)。
+    1. llama.cpp b12110 の 2 つの zip(GitHub の ggml-org/llama.cpp のリリース)。
+       製品が使うファイルだけを取り出して、<runtime>\llama.cpp\b12110\ に置く(CUDA の 3 つの DLL も、この中)。
     2. 通常のテストに要る tokenizer.json(timm/ViT-SO400M-16-SigLIP2-384 のコミット fec784da… の同名のファイル)。
        <models>\ViT-SO400M-16-SigLIP2-384__ohanami\textual\ に置く。
     3. Visual C++ ランタイムの 5 つの DLL は、取らない(取得元は Visual Studio の再配布のフォルダ)。
@@ -18,7 +18,7 @@
   置き場に、同じ名前で中身の違うファイルがあれば、止まる(-Force で上書きする)。全部そろっていれば、何も取らない。
   zip は、%TEMP%\ohanami-fetch に取り、成功したら消す(-KeepDownloads で残す。途中で止まったときは残るが、再開はしない。次は取り直す)。
 
-  取る量: zip で、llama.cpp 約 0.6GB、cuDNN 約 1.3GB。置く量は、runtime 約 1.2GB。作業の場所に、zip の分の空きが要る。
+  取る量: zip で、llama.cpp 約 0.6GB。置く量は、runtime 約 0.6GB。作業の場所に、zip の分の空きが要る。
 
 .PARAMETER RuntimeDirectory
   runtime/ に当たるフォルダ。既定は、環境変数 OHANAMI_RUNTIME_DIR、なければリポジトリの runtime/。
@@ -30,7 +30,7 @@
   zip を取る場所。既定は %TEMP%\ohanami-fetch。
 
 .PARAMETER SkipRuntime
-  llama.cpp と cuDNN を取らない。
+  llama.cpp を取らない。
 
 .PARAMETER SkipTokenizer
   tokenizer.json を取らない。
@@ -90,14 +90,6 @@ $sets = @(
         Dest = 'llama.cpp\b12110'
         Label = 'cuda (llama.cpp の同梱物)'
         EntryDir = ''
-    },
-    @{
-        Name = 'cuDNN 9.28.0.42 (CUDA 13)'
-        Url = 'https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/windows-x86_64/cudnn-windows-x86_64-9.28.0.42_cuda13-archive.zip'
-        Sha256 = 'b1da81fc9b1e6196205a13ca59cba7b3a321d907c03e90a19d9665867d762137'
-        Dest = 'cudnn\9.28.0.42_cuda13'
-        Label = 'cudnn'
-        EntryDir = 'cudnn-windows-x86_64-9.28.0.42_cuda13-archive/bin/x64/'
     }
 )
 $tokenizer = @{
@@ -177,9 +169,9 @@ $sourceNotes = @{}   # 置き場ごとの SOURCE.txt の行
 if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force }
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
-# ---- 1. llama.cpp と cuDNN
+# ---- 1. llama.cpp
 if (-not $SkipRuntime) {
-    Write-Host "== 1. llama.cpp と cuDNN を $runtimeDir に置く"
+    Write-Host "== 1. llama.cpp を $runtimeDir に置く"
     foreach ($set in $sets) {
         $files = Get-Expected $set.Label
         $dir = Join-Path $runtimeDir $set.Dest

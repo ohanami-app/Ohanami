@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Ohanami.Core.Embedding;
+using Ohanami.Core.Gpu;
 using Ohanami.Core.Models;
 
 namespace Ohanami.Core.Indexing;
@@ -36,8 +37,11 @@ internal interface IImageEmbedder : IDisposable
     /// <summary>直近に作ったセッションの自己検査の結果(GPU のとき。偽物や CPU では null)。</summary>
     SelfCheckReport? SelfCheck { get; }
 
-    /// <summary>実際に使っている実行の設定(CUDA のプロバイダーのオプション、セッションの設定)。runs.runtime_json に記録する。偽物では null。</summary>
+    /// <summary>実際に使っている実行の設定(DirectML のプロバイダーのオプション、セッションの設定)。runs.runtime_json に記録する。偽物では null。</summary>
     IReadOnlyDictionary<string, string>? ExecutionSettings { get; }
+
+    /// <summary>直近に作ったセッションが使っている GPU(名前・LUID・ドライバの版)。runs.runtime_json に記録する。偽物では null。</summary>
+    SelectedGpu? Gpu { get; }
 
     /// <summary>Run の失敗でセッションを作り直した回数(このエンコーダを作ってからの累計。診断用。偽物は 0)。<see cref="EmbedRunner"/> が、増えたらログに残す。</summary>
     int RecreateCount { get; }
@@ -51,7 +55,7 @@ internal interface IImageEmbedder : IDisposable
 
 /// <summary>
 /// エンコーダの工場。<see cref="Model"/> は GPU を作らずに分かる(現行の model_id の判定や Outdated の件数に使う)。
-/// <see cref="CreateAsync"/> は、画像側のモデルのハッシュ検証の完了待ち → 検索パスの設定の確認 → 必要ファイルの事前検査 → セッション作成
+/// <see cref="CreateAsync"/> は、画像側のモデルのハッシュ検証の完了待ち → 検索パスの設定の確認 → 必要ファイルの事前検査 → GPU の選択 → セッション作成
 /// → ダミー Run → 自己検査、までを済ませて返す。自己検査に失敗したら <see cref="NativeRuntimeException"/>(エンコーダは返さない=1 枚も書かせない)。
 /// </summary>
 internal interface IImageEmbedderFactory
@@ -94,9 +98,11 @@ internal sealed class Siglip2ImageEmbedderFactory : IImageEmbedderFactory
     private readonly string _modelDirectory;
     private readonly string _nativeDirectory;
     private readonly Task _imageSideVerified;
+    private readonly ICoreLog? _log;
 
     /// <param name="imageSideVerified">画像側のハッシュ検証のタスク(失敗なら <see cref="ModelMismatchException"/> で完了している)。</param>
-    public Siglip2ImageEmbedderFactory(string modelDirectory, EmbeddingModelSpec model, string modelName, string nativeDirectory, Task imageSideVerified)
+    /// <param name="log">GPU の一覧と、選んだ GPU を書くログ(null なら書かない)。</param>
+    public Siglip2ImageEmbedderFactory(string modelDirectory, EmbeddingModelSpec model, string modelName, string nativeDirectory, Task imageSideVerified, ICoreLog? log = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelDirectory);
         ArgumentNullException.ThrowIfNull(model);
@@ -108,6 +114,7 @@ internal sealed class Siglip2ImageEmbedderFactory : IImageEmbedderFactory
         ModelName = modelName;
         _nativeDirectory = nativeDirectory;
         _imageSideVerified = imageSideVerified;
+        _log = log;
     }
 
     public EmbeddingModelSpec Model { get; }
@@ -118,7 +125,7 @@ internal sealed class Siglip2ImageEmbedderFactory : IImageEmbedderFactory
     {
         await _imageSideVerified.WaitAsync(ct).ConfigureAwait(false);
         // セッションの作成は 1.3〜1.6 秒かかる同期処理なので、呼び出しのスレッドを塞がない
-        return await Task.Run(() => (IImageEmbedder)new Siglip2ImageEmbedder(Siglip2ImageEncoder.Create(_modelDirectory, Model, _nativeDirectory)), ct).ConfigureAwait(false);
+        return await Task.Run(() => (IImageEmbedder)new Siglip2ImageEmbedder(Siglip2ImageEncoder.Create(_modelDirectory, Model, _nativeDirectory, _log)), ct).ConfigureAwait(false);
     }
 }
 
@@ -135,12 +142,18 @@ internal sealed class Siglip2ImageEmbedder : IImageEmbedder
 
     public SelfCheckReport? SelfCheck => _encoder.SelfCheck;
 
-    public IReadOnlyDictionary<string, string>? ExecutionSettings { get; } = MergedSettings();
+    public SelectedGpu? Gpu => _encoder.Gpu;
 
-    private static Dictionary<string, string> MergedSettings()
+    /// <summary>実際に ORT に渡した値(device_id は、選んだ GPU の番号)。DirectML のオプションは「dml.」、セッションの設定は「session.」を付ける。</summary>
+    public IReadOnlyDictionary<string, string>? ExecutionSettings => MergedSettings(_encoder.Gpu?.DxgiIndex);
+
+    private static Dictionary<string, string> MergedSettings(int? deviceId)
     {
         var all = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (KeyValuePair<string, string> kv in OrtSessions.ImageCudaProviderOptions()) all["cuda." + kv.Key] = kv.Value;
+        if (deviceId is { } id)
+        {
+            foreach (KeyValuePair<string, string> kv in OrtSessions.ImageDmlProviderOptions(id)) all["dml." + kv.Key] = kv.Value;
+        }
         foreach (KeyValuePair<string, string> kv in OrtSessions.ImageSessionSettings()) all["session." + kv.Key.Replace("session.", "", StringComparison.Ordinal)] = kv.Value;
         return all;
     }

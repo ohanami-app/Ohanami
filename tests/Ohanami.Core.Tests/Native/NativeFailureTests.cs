@@ -12,13 +12,14 @@ namespace Ohanami.Core.Tests.Native;
 
 /// <summary>
 /// ネイティブの失敗の見分けと、利用者向けの文(<see cref="NativeFailure"/>)。見分けるのは本当にその場面だけで、似た失敗は元の例外のまま通す。
-/// ORT の例外は、ORT が実際に出す形の文を作って確かめる(GPU・ドライバが無い環境では、CUDA EP がオプションを解く段階で GPU の台数を数えて失敗する)。
+/// ORT の例外は、ORT が実際に出す形の文を作って確かめる(DirectML EP が D3D12 のデバイスを作れないとき、失敗した行のファイル名 dml_provider_factory.cc が文に入る)。
 /// </summary>
 public sealed class NativeFailureTests
 {
+    /// <summary>DirectML EP がデバイスを作れなかったときの形(ファイルと行、HRESULT)。文の細部は、ORT の版で変わる。</summary>
     private const string NoGpuOrtMessage =
-        "[ErrorCode:Fail] provider_options_utils.h:189 ProviderOptionsParser::Parse Failed to parse provider option \"device_id\": CUDA failure 801: (null) ; GPU=-1 ; " +
-        "expr=cudaGetDeviceCount(&num_devices);  ";
+        @"[ErrorCode:RuntimeException] D:\a\_work\1\s\onnxruntime\core\providers\dml\dml_provider_factory.cc(513)\onnxruntime.dll!00007FFB5C1A2B3C: " +
+        "(caller: 00007FFB5C1A1F10) Exception(1) tid(1f4c) 887A0002 指定されたデバイスが見つかりません";
 
     /// <summary>
     /// 指定した文の <see cref="OnnxRuntimeException"/>。ORT のコンストラクターは非公開(ErrorCode の列挙も非公開)なので、リフレクションで作る(テストだけ。製品はリフレクションに頼らない)。
@@ -32,19 +33,23 @@ public sealed class NativeFailureTests
         return (OnnxRuntimeException)ctor.Invoke([fail, message]);
     }
 
+    /// <summary>アプリのフォルダに、あるはずのファイル(VC++、CUDA の実行時、ORT と DirectML)。</summary>
+    private static string[] AllBundled() =>
+        [.. NativeFailure.BundledVcRuntimeFiles, .. NativeFailure.BundledCudaRuntimeFiles, .. NativeSelfCheck.RequiredFiles];
+
     private static DllNotFoundException DllNotFound(string name) =>
         new($"Unable to load DLL '{name}' or one of its dependencies: 指定されたモジュールが見つかりません。 (0x8007007E)");
 
     // ---------------------------------------------------------------- 見分け
 
     [Fact]
-    public void Gpu_unavailable_is_recognised_only_for_the_device_count_failure_of_ort()
+    public void Gpu_unavailable_is_recognised_only_for_the_device_creation_failure_of_the_directml_provider()
     {
         Assert.True(NativeFailure.IsGpuUnavailable(Ort(NoGpuOrtMessage)));
 
-        // 似た失敗は拾わない: モデルが読めない・CUDA の別の失敗・ORT 以外の例外が同じ文字を含んでいても
+        // 似た失敗は拾わない: モデルが読めない・ほかの ORT の失敗・ORT 以外の例外が同じ文字を含んでいても
         Assert.False(NativeFailure.IsGpuUnavailable(Ort("[ErrorCode:InvalidProtobuf] Load model from model.onnx failed")));
-        Assert.False(NativeFailure.IsGpuUnavailable(Ort("CUDA failure 2: out of memory ; expr=cudaMalloc(&p, n);")));
+        Assert.False(NativeFailure.IsGpuUnavailable(Ort("[ErrorCode:Fail] some_other_provider.cc(10) out of memory")));
         Assert.False(NativeFailure.IsGpuUnavailable(new InvalidOperationException(NoGpuOrtMessage)));
     }
 
@@ -72,18 +77,20 @@ public sealed class NativeFailureTests
         Assert.NotNull(t);
         Assert.Equal(NativeFailureKind.GpuUnavailable, t.Kind);
         Assert.Equal(NativeFailure.GpuUnavailableMessage, t.Message);
-        Assert.Same(original, t.InnerException);   // CUDA の失敗番号などの詳細は、内側(ログ)に残る
+        Assert.Same(original, t.InnerException);   // HRESULT などの詳細は、内側(ログ)に残る
         Assert.DoesNotContain("ErrorCode", t.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("cudaGetDeviceCount", t.Message, StringComparison.Ordinal);
-        Assert.StartsWith("NVIDIA の GPU を使えません。NVIDIA のドライバと GPU を確かめてください", t.Message, StringComparison.Ordinal);   // すべきことが先頭にある
+        Assert.DoesNotContain("887A0002", t.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("NVIDIA", t.Message, StringComparison.Ordinal);   // GPU は NVIDIA に限らない
+        Assert.StartsWith("GPU を使えません。GPU のドライバを確かめ、Windows を更新してください", t.Message, StringComparison.Ordinal);   // すべきことが先頭にある
+        Assert.Equal("GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (DirectML で GPU を初期化できませんでした)", t.Message);
     }
 
     [Fact]
     public void Translate_names_the_unloadable_dll_and_lists_only_files_that_are_really_missing()
     {
         using var dir = new TempDirectory();
-        // フォルダには、VC++ の 4 つと、GPU の実行に要る 12 個がある。vcruntime140_1.dll だけが無い
-        foreach (string name in NativeFailure.BundledVcRuntimeFiles.Concat(NativeSelfCheck.RequiredFiles).Where(n => n != "vcruntime140_1.dll"))
+        // フォルダには、VC++ の 4 つと、CUDA の実行時(VLM が使う)と、GPU の実行に要る 3 つがある。vcruntime140_1.dll だけが無い
+        foreach (string name in AllBundled().Where(n => n != "vcruntime140_1.dll"))
             File.WriteAllBytes(dir.File(name), []);
         var original = new TypeInitializationException("Microsoft.ML.OnnxRuntime.NativeMethods", DllNotFound("onnxruntime"));
 
@@ -107,7 +114,7 @@ public sealed class NativeFailureTests
         Assert.Equal(noList, NativeFailure.Translate(original, Path.Combine(Path.GetTempPath(), "ohanami-no-such-dir-" + Guid.NewGuid().ToString("N")))!.Message);   // 無いフォルダ: 無いとは言い切れない
 
         using var dir = new TempDirectory();
-        foreach (string name in NativeFailure.BundledVcRuntimeFiles.Concat(NativeSelfCheck.RequiredFiles)) File.WriteAllBytes(dir.File(name), []);
+        foreach (string name in AllBundled()) File.WriteAllBytes(dir.File(name), []);
         Assert.Equal(noList, NativeFailure.Translate(original, dir.Path)!.Message);
     }
 
@@ -115,7 +122,7 @@ public sealed class NativeFailureTests
     public void Translate_lists_the_five_bundled_vc_runtime_files_when_they_are_all_gone()
     {
         using var dir = new TempDirectory();
-        foreach (string name in NativeSelfCheck.RequiredFiles) File.WriteAllBytes(dir.File(name), []);   // VC++ だけ無い
+        foreach (string name in NativeFailure.BundledCudaRuntimeFiles.Concat(NativeSelfCheck.RequiredFiles)) File.WriteAllBytes(dir.File(name), []);   // VC++ だけ無い
 
         NativeRuntimeException? t = NativeFailure.Translate(new TypeInitializationException("X", DllNotFound("onnxruntime")), dir.Path);
 

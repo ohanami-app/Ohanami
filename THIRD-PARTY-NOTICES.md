@@ -2,9 +2,10 @@
 
 Ohanami 本体のコードは MIT License([LICENSE](LICENSE))である。配布の zip には、第三者のソフトウェアも入っている。この文書は、その一覧と、それぞれのライセンスの場所を示す。ライセンスの全文は、`licenses/` フォルダ(zip でも同じ場所)にある。
 
-次の 2 つは、MIT の対象ではない。それぞれの会社の規約で配布している(→「3. MIT の対象ではないもの」)。
+次の 3 つは、MIT の対象ではない。それぞれの会社の規約で配布している(→「3. MIT の対象ではないもの」)。
 
-- NVIDIA の DLL(CUDA・cuDNN)
+- NVIDIA の DLL(CUDA の実行時の 3 つ)
+- Microsoft の DirectML(`DirectML.dll`)
 - Microsoft の Visual C++ ランタイムの DLL
 
 zip に入っていないもの(モデルのファイル)は、「5. モデル」に書く。
@@ -14,7 +15,7 @@ zip に入っていないもの(モデルのファイル)は、「5. モデル�
 | 名前 | 版 | ライセンス | 著作権者 | 入手元 | 全文 |
 |---|---|---|---|---|---|
 | .NET ランタイム(self-contained。`Microsoft.NETCore.App` と `Microsoft.WindowsDesktop.App`。zip の DLL の大半) | 10.0.15 | MIT | .NET Foundation and Contributors | https://github.com/dotnet/runtime 、 https://github.com/dotnet/wpf | [dotnet-runtime-MIT.txt](licenses/dotnet-runtime-MIT.txt)、[dotnet-windowsdesktop-MIT.txt](licenses/dotnet-windowsdesktop-MIT.txt)、[dotnet-runtime-ThirdPartyNotices.txt](licenses/dotnet-runtime-ThirdPartyNotices.txt) |
-| ONNX Runtime(`onnxruntime.dll`、`onnxruntime_providers_cuda.dll`、`onnxruntime_providers_shared.dll`) | 1.31.1 | MIT | Microsoft Corporation | https://github.com/microsoft/onnxruntime | [onnxruntime-MIT.txt](licenses/onnxruntime-MIT.txt)、[onnxruntime-ThirdPartyNotices.txt](licenses/onnxruntime-ThirdPartyNotices.txt) |
+| ONNX Runtime(`onnxruntime.dll`、`onnxruntime_providers_shared.dll`。DirectML 版) | 1.24.4 | MIT | Microsoft Corporation | https://github.com/microsoft/onnxruntime | [onnxruntime-MIT.txt](licenses/onnxruntime-MIT.txt)、[onnxruntime-ThirdPartyNotices.txt](licenses/onnxruntime-ThirdPartyNotices.txt) |
 | SkiaSharp(`SkiaSharp.dll`)と、ネイティブの `libSkiaSharp.dll`(中に Skia = BSD-3-Clause、Google Inc. ほか) | 4.154.0 | MIT(SkiaSharp)。ネイティブの部品は BSD-3-Clause ほか(全文は右の欄) | Microsoft Corporation、Xamarin, Inc.、The Skia Authors ほか | https://github.com/mono/SkiaSharp 、 https://skia.org | [SkiaSharp-MIT.txt](licenses/SkiaSharp-MIT.txt)、[SkiaSharp-ThirdPartyNotices.txt](licenses/SkiaSharp-ThirdPartyNotices.txt) |
 | Microsoft.Data.Sqlite(`Microsoft.Data.Sqlite.dll`) | 10.0.14 | MIT | .NET Foundation and Contributors / Microsoft | https://github.com/dotnet/efcore | [Microsoft.Data.Sqlite-MIT.txt](licenses/Microsoft.Data.Sqlite-MIT.txt) |
 | SQLitePCLRaw(`SQLitePCLRaw.*.dll` の 3 つ) | 2.1.13 | Apache-2.0 | Eric Sink、SourceGear, LLC(Copyright 2014-2024) | https://github.com/ericsink/SQLitePCL.raw | [Apache-2.0.txt](licenses/Apache-2.0.txt) |
@@ -23,7 +24,7 @@ zip に入っていないもの(モデルのファイル)は、「5. モデル�
 | llama.cpp(`llama-server.exe`、`llama-server-impl.dll`、`llama.dll`、`ggml*.dll`、`mtmd.dll`、`llama-common.dll`。`ggml-cpu-*.dll` は CPU の種類ごとの 14 個) | b12110 | MIT | Copyright (c) 2023-2026 The ggml authors | https://github.com/ggml-org/llama.cpp | [llama.cpp-MIT.txt](licenses/llama.cpp-MIT.txt) |
 | LLVM OpenMP(`libomp.dll`。llama.cpp の同梱物) | llama.cpp b12110 の同梱版 | Apache-2.0 with LLVM Exceptions | LLVM の作者たち | https://openmp.llvm.org | [LLVM-OpenMP.txt](licenses/LLVM-OpenMP.txt) |
 | NVIDIA CUDA の実行時の DLL(`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`。llama.cpp の同梱物) | CUDA 13 | NVIDIA CUDA Toolkit EULA(MIT ではない) | NVIDIA Corporation | https://docs.nvidia.com/cuda/eula/ | [NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt)(「3.」) |
-| NVIDIA cuDNN の DLL(`cudnn*64_9.dll` の 7 個) | 9.28.0.42(CUDA 13 用) | NVIDIA cuDNN Software License Agreement(MIT ではない) | NVIDIA Corporation | https://developer.nvidia.com/cudnn | [NVIDIA-cuDNN-SLA.txt](licenses/NVIDIA-cuDNN-SLA.txt)(「3.」) |
+| Microsoft DirectML(`DirectML.dll`。ONNX Runtime の DirectML 実行プロバイダーが使う) | 1.15.4 | Microsoft DirectX Machine Learning (DirectML) の使用許諾条件(MIT ではない) | Microsoft Corporation | https://www.nuget.org/packages/Microsoft.AI.DirectML | [DirectML-LICENSE.txt](licenses/DirectML-LICENSE.txt)(「3.」)、[DirectML-ThirdPartyNotices.txt](licenses/DirectML-ThirdPartyNotices.txt) |
 | Microsoft Visual C++ ランタイム(`msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`) | 14.44.35211.0 | Visual Studio 2022 Community の使用許諾条件の 4 項(MIT ではない) | Microsoft Corporation | https://aka.ms/vs/17/redistribution | [VisualStudio2022-Community-license.txt](licenses/VisualStudio2022-Community-license.txt)(「3.」) |
 
 llama.cpp には、次の部品のソースが入っている(llama.cpp の README と `vendor/` による)。ビルド済みの配布物に実際にどれが入っているかは、確かめていない。ライセンスは、念のため、すべて付ける。
@@ -46,9 +47,9 @@ llama.cpp には、次の部品のソースが入っている(llama.cpp の READ
 
 ### NVIDIA の DLL
 
-次の DLL は、Ohanami のコードではなく、NVIDIA Corporation が作ったものである。Ohanami の MIT License は、これらの DLL に及ばない。これらは、NVIDIA の規約([NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt)、[NVIDIA-cuDNN-SLA.txt](licenses/NVIDIA-cuDNN-SLA.txt))が再配布を認める実行時のファイルで、改変せずに入れてある。
+次の DLL は、Ohanami のコードではなく、NVIDIA Corporation が作ったものである。Ohanami の MIT License は、これらの DLL に及ばない。これらは、NVIDIA の規約([NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt))が再配布を認める実行時のファイルで、改変せずに入れてある。
 
-`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`、`cudnn64_9.dll`、`cudnn_engines_precompiled64_9.dll`、`cudnn_engines_runtime_compiled64_9.dll`、`cudnn_engines_tensor_ir64_9.dll`、`cudnn_graph64_9.dll`、`cudnn_heuristic64_9.dll`、`cudnn_ops64_9.dll`
+`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`
 
 これらの DLL について、NVIDIA の規約は、次のことを求める。
 
@@ -57,9 +58,22 @@ llama.cpp には、次の部品のソースが入っている(llama.cpp の READ
 - NVIDIA の著作権などの表示を消さない。
 - オープンソースのライセンスの対象にしない(Ohanami の MIT License は、Ohanami のコードだけに及ぶ)。
 - NVIDIA の推薦を、示さない。
-- cuDNN は、NVIDIA の GPU のある PC のためにだけ使う。
 
-条文の全文は、上の 2 つのファイルにある。
+条文の全文は、[NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt) にある。
+
+### Microsoft の DirectML
+
+`DirectML.dll` は、Microsoft Corporation が作ったもので、Ohanami の MIT License は及ばない。Microsoft の DirectML の使用許諾条件の 1 項 a)(機械学習のツールとフレームワークでビルドしたアプリケーションに入れて配る)に従って、改変せずに入れてある。
+
+この DLL を使う人は、次の条件に同意したものとする。
+
+- 単体で取り出して、配ったり貸したりしない(Ohanami の一部としてだけ配る)。
+- 逆コンパイル・逆アセンブル・リバースエンジニアリングをしない。
+- Microsoft とその供給者の、著作権などの表示を消さない。
+- この DLL は、Windows と Xbox でだけ使う。
+- 使用許諾条件の 2 項 a) は、ソフトウェアが、使い方についての情報を集めて Microsoft に送ることがあると定める。この DLL が、実際に何を送るかは、確かめられていない。Ohanami が止められる診断の記録と、止められないものは、README の「部品が出す診断の記録」と ADR 0053・0055 に書く。
+
+使用許諾条件の全文は、[DirectML-LICENSE.txt](licenses/DirectML-LICENSE.txt) にある。この DLL を含む Ohanami を、さらに配る人は、受け取る人にも、同じ条件への同意を求める。同梱物の第三者の表示は、[DirectML-ThirdPartyNotices.txt](licenses/DirectML-ThirdPartyNotices.txt) にある。
 
 ### Microsoft の Visual C++ ランタイム
 

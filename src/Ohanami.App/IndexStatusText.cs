@@ -100,7 +100,7 @@ internal static class IndexStatusText
 
         // 補足の行(短い 1 行と、全文のヒント)。短い行は、左パネルの幅(約 264 ピクセル)に収まる分だけが見えるので、先頭に理由を置く。
         // 失敗の理由は、頭の「…を準備できませんでした: 」「止まった原因: 」を短い行から外す(全文のヒントには、段階の名前つきで残す)。すぐ上の状態の行に「停止中 (失敗で止まりました)」が出るので、失敗したことは分かる。
-        // 頭だけで 1 行の大半(約 190〜260 ピクセル)を使うと、理由の頭(「NVIDIA の GPU を使えません。…」)が見えない
+        // 頭だけで 1 行の大半(約 190〜260 ピクセル)を使うと、理由の頭(「GPU を使えません。…」)が見えない
         var notes = new List<(string Short, string Full)>();
         bool sameAsEngine = s.Engine.Phase == EnginePhase.Failed && string.Equals(s.LastError, s.Engine.Message, StringComparison.Ordinal);
         if (s.Engine.Phase == EnginePhase.Failed)

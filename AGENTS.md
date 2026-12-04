@@ -10,7 +10,7 @@ Windows 向けのローカル完結型スクリーンショット検索アプリ
 
 - .NET 10 / C#
 - UI: WPF。XAML も Binding も使わず、すべてコードで組む(Web 系のフロントエンド、MAUI、WinUI は使わない)
-- 画像埋め込み: SigLIP2 多言語モデルの ONNX を、ONNX Runtime(CUDA EP)でプロセス内実行する
+- 画像埋め込み: SigLIP2 多言語モデルの ONNX を、ONNX Runtime(DirectML EP)でプロセス内実行する
 - VLM: llama.cpp の `llama-server.exe` を同梱し、子プロセスとして起動・停止する(Ollama は使わない)
 - 画像のデコード: SkiaSharp。リサイズは自前
 - DB: SQLite(Microsoft.Data.Sqlite)
@@ -45,7 +45,7 @@ tools/
 build/                      ビルドの共通の部品(CUDA の DLL を実行ファイルの隣に置く。Release の PathMap でビルドした PC のパスを DLL に残さない)
 spikes/                     使い捨ての検証コード。ソリューションには入っていない
 models/                     モデルのファイル。`MANIFEST.tsv` 以外は Git に入れない
-runtime/                    同梱するバイナリ(CUDA・cuDNN・VC++ ランタイム・llama.cpp)。Git に入れない
+runtime/                    同梱するバイナリ(CUDA の実行時の DLL・VC++ ランタイム・llama.cpp)。Git に入れない
 ```
 
 UI と Core は必ず分離する。Core は `-windows` を付けない TargetFramework にしてあり、WPF / Windows UI 系の型を参照できない。参照しようとしないこと。
@@ -108,7 +108,7 @@ dotnet test --project tests/Ohanami.Core.Tests --filter-not-trait "Category=Mode
 |---|---|
 | `OHANAMI_MODELS_DIR` | `models/` の場所。未指定ならリポジトリのルートの `models/`。git の worktree はモデルのファイルを持たないので、元のリポジトリの `models/` を指す |
 | `OHANAMI_RUNTIME_DIR` | `runtime/` の場所。未指定ならリポジトリのルートの `runtime/`。App のビルドと、GPU のテストのビルドで使う |
-| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。ビルドにも効く: `1` でビルドしたときだけ、テストの実行ファイルの隣に CUDA・cuDNN・VC++ ランタイムの DLL をコピーする |
+| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。ビルドにも効く: `1` でビルドしたときだけ、テストの実行ファイルの隣に CUDA の実行時の DLL・VC++ ランタイムの DLL をコピーする |
 
 通常のテストは、合成したデータで仕組みが正しく動くかを見る。検索の精度は測らない。精度の評価は、手元のデータで `tools/Ohanami.Bench` と `spikes/` が行う。
 

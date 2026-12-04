@@ -3,7 +3,7 @@ using System;
 namespace Ohanami.Core;
 
 /// <summary>
-/// ネイティブ DLL の環境が想定と違うとき(検索パスを設定できない、自己検査で CUDA 系の DLL がアプリのディレクトリ以外から読まれていた、
+/// ネイティブ DLL の環境が想定と違うとき(検索パスを設定できない、自己検査で ORT・DirectML の DLL がアプリのディレクトリ以外から読まれていた、
 /// 必要な DLL がロードされていない、など)。メッセージに DLL の名前とパスを入れる。黙って進まない(AGENTS.md「想定外は大声で落とす」)。
 /// </summary>
 public sealed class NativeRuntimeException : Exception
@@ -24,7 +24,7 @@ public enum NativeFailureKind
     /// <summary>分けていない失敗(メッセージのとおり)。</summary>
     Other = 0,
 
-    /// <summary>NVIDIA の GPU(CUDA)を使えない(GPU・ドライバが無い、CUDA を初期化できない)。</summary>
+    /// <summary>GPU を使えない(GPU・ドライバが無い、DirectML または CUDA を初期化できない)。</summary>
     GpuUnavailable,
 
     /// <summary>アプリのフォルダの DLL が足りない・壊れていて、読めない(zip の展開し直しで直る)。</summary>

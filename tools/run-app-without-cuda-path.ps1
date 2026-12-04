@@ -3,7 +3,7 @@
   PATH から CUDA 系の DLL があるディレクトリを外して、Ohanami.App を起動する。
 
 .DESCRIPTION
-  開発機は PATH に CUDA Toolkit があり、アプリに同梱し忘れた CUDA / cuDNN の DLL が PATH から黙って読まれて、問題が隠れる
+  開発機は PATH に CUDA Toolkit があり、アプリに同梱し忘れた CUDA の DLL(llama-server が使う)が PATH から黙って読まれて、問題が隠れる
   (ADR 0015)。このスクリプトは、PATH から該当のディレクトリを外した環境で App を起動し、
   同梱した DLL だけで動くことを確かめる。手動で App を確かめるときは、このスクリプトで起動する。
 
@@ -49,7 +49,7 @@ if (-not $Exe) {
     $Exe = Join-Path $repoRoot "src/Ohanami.App/bin/$Configuration/net10.0-windows/win-x64/Ohanami.App.exe"
 }
 
-# CUDA 系の DLL の名前(ORT / cuDNN / cuBLAS などが LoadLibrary で名前だけで探すもの)
+# CUDA 系の DLL の名前(cuBLAS などが LoadLibrary で名前だけで探すもの)
 $cudaPatterns = @(
     'cudart64_*.dll', 'cublas*.dll', 'cudnn*.dll', 'cufft*.dll', 'curand*.dll',
     'cusolver*.dll', 'cusparse*.dll', 'nvrtc*.dll', 'nvJitLink*.dll'

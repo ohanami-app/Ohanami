@@ -28,13 +28,14 @@ public sealed class OrtTelemetryGuardTests
     internal static IEnumerable<string> Forbidden(IEnumerable<string> importedDlls) =>
         importedDlls.Where(n => ForbiddenImports.Contains(Path.GetFileNameWithoutExtension(n).ToLowerInvariant(), StringComparer.Ordinal));
 
-    /// <summary>同梱する ORT のネイティブ DLL。<c>onnxruntime.dll</c> が無ければ(見張る物が無いまま通らないように)例外。DirectML.dll は、あれば足す。</summary>
+    /// <summary>同梱する ORT のネイティブ DLL と DirectML.dll。どちらかが無ければ(見張る物が無いまま通らないように)落ちる。</summary>
     private static List<string> BundledOrtDlls()
     {
         string dir = AppContext.BaseDirectory;
         List<string> files = [.. Directory.GetFiles(dir, "onnxruntime*.dll")];
         string directMl = Path.Combine(dir, "DirectML.dll");
-        if (File.Exists(directMl)) files.Add(directMl);
+        Assert.True(File.Exists(directMl), $"DirectML.dll が見つからない(探した場所: {dir})");
+        files.Add(directMl);
         Assert.True(files.Any(f => Path.GetFileName(f).Equals("onnxruntime.dll", StringComparison.OrdinalIgnoreCase)), $"onnxruntime.dll が見つからない(探した場所: {dir})");
         return files;
     }

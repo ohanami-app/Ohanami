@@ -12,8 +12,11 @@ namespace Ohanami.Core.Native;
 /// ネイティブの失敗(ORT・llama-server)のうち、利用者に次の行動を言えるものを見分けて、平らな文にする。
 /// 見分けるのは、本当にその場面だけ(広く拾わない): 当てはまらない失敗は、元の例外のまま通す。
 /// <list type="bullet">
-/// <item><b>GPU を使えない</b>: ORT の CUDA EP は、オプションを解く最初の段階で <c>cudaGetDeviceCount</c> を呼ぶ。GPU・ドライバが無いと、ここで失敗し、メッセージに
-///   <c>expr=cudaGetDeviceCount</c> が入る(GPU もドライバも無い環境で確かめた。CUDA の失敗番号は 801)。llama-server は、CUDA を初期化できないと CPU に落ちて動き続けるので、
+/// <item><b>GPU を使えない(特徴ベクトルを作る段。DirectML)</b>: ORT の DirectML EP は、セッションを作るとき、D3D12 のデバイスを作る(<c>dml_provider_factory.cc</c>)。
+///   GPU の番号が一覧に無い(<c>887A0002</c>)・アダプターのハンドルが無効(<c>C0262002</c>)・デバイスが作れない(<c>887A0007</c>)などで失敗すると、
+///   メッセージにその行(<c>dml_provider_factory.cc</c>)が入る(実機で、この 3 つの失敗を確かめた。GPU もドライバも無い環境では、まだ確かめていない)。
+///   Run の途中の失敗(<c>ExecutionProvider.cpp</c>。デバイスの消失)は、ここでは拾わない(エンコーダが、セッションを作り直して扱う)。
+///   llama-server(VLM。CUDA の間)は、CUDA を初期化できないと CPU に落ちて動き続けるので、
 ///   出力の <c>ggml_cuda_init: failed to initialize CUDA</c> の行で見分ける(<see cref="LlamaCudaInitFailedMarker"/>)。</item>
 /// <item><b>アプリのフォルダの DLL が読めない</b>: ORT は、ネイティブの DLL が読めないと <see cref="TypeInitializationException"/> の中に <see cref="DllNotFoundException"/> が入る(外側の文では、どの DLL か分からない)。
 ///   llama-server は、DLL が読めないと、何も出さずに終了コード 0xC0000135(STATUS_DLL_NOT_FOUND)で終わる。</item>
@@ -24,15 +27,25 @@ internal static class NativeFailure
 {
     // 文の並びは「すべきことを先に、細部を括弧の後ろに」。画面は長い文を省略記号で切る(状態バー・左パネルの 1 行)ので、切れても、すべきことが見えるように
 
-    /// <summary>CUDA を使えないときの文(GPU・ドライバのどちらが原因かは、ここでは言い切れない)。</summary>
+    /// <summary>
+    /// 特徴ベクトルを作る段で、DirectML の GPU を使えないときの文(GPU・ドライバのどちらが原因かは、ここでは言い切れない)。
+    /// 文の本文に、GPU の会社名や計算の仕組みの名前を入れない(ADR 0054 の文と同じ形)。
+    /// </summary>
     public const string GpuUnavailableMessage =
+        "GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (DirectML で GPU を初期化できませんでした)";
+
+    /// <summary>
+    /// VLM の段(llama-server)で、CUDA を使えないときの文。llama-server が CUDA の間だけ使う(Vulkan に替えるときに置き換える)。
+    /// 特徴ベクトルを作る段の文は <see cref="GpuUnavailableMessage"/>。
+    /// </summary>
+    public const string VlmGpuUnavailableMessage =
         "NVIDIA の GPU を使えません。NVIDIA のドライバと GPU を確かめてください (CUDA を初期化できませんでした)";
 
     /// <summary>llama-server が CUDA を初期化できなかったとき、起動の出力に出る行の一部。</summary>
     public const string LlamaCudaInitFailedMarker = "ggml_cuda_init: failed to initialize CUDA";
 
-    /// <summary>ORT の CUDA EP が、GPU の台数を数えられなかったときの、メッセージの一部(失敗した式)。</summary>
-    private const string OrtDeviceCountExpr = "expr=cudaGetDeviceCount";
+    /// <summary>ORT の DirectML EP が、セッションを作るときに D3D12 のデバイスを作れなかったときの、メッセージの一部(失敗した行のファイル名)。</summary>
+    private const string OrtDmlDeviceFile = "dml_provider_factory.cc";
 
     /// <summary>DLL が読めない終了コード: STATUS_DLL_NOT_FOUND(0xC0000135)。</summary>
     public const int StatusDllNotFound = unchecked((int)0xC0000135);
@@ -41,15 +54,18 @@ internal static class NativeFailure
 
     private static readonly Regex QuotedName = new("'([^']+)'", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    /// <summary>アプリのフォルダに同梱している CUDA ランタイムの DLL。llama-server(VLM)が CUDA の間だけ要る。</summary>
+    public static readonly string[] BundledCudaRuntimeFiles = ["cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll"];
+
     /// <summary>アプリのフォルダに同梱している VC++ ランタイムの DLL(ADR 0044)。</summary>
     public static readonly string[] BundledVcRuntimeFiles =
         ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
 
-    /// <summary>ORT が CUDA を使えず失敗したか(GPU の台数を数える段階の失敗だけ)。</summary>
+    /// <summary>ORT が DirectML の GPU を使えず失敗したか(セッションを作るときの、D3D12 のデバイスを作る段階の失敗だけ)。</summary>
     public static bool IsGpuUnavailable(Exception e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        return e is OnnxRuntimeException && e.Message.Contains(OrtDeviceCountExpr, StringComparison.Ordinal);
+        return e is OnnxRuntimeException && e.Message.Contains(OrtDmlDeviceFile, StringComparison.Ordinal);
     }
 
     /// <summary>例外(と内側の例外)に <see cref="DllNotFoundException"/> があれば、その DLL の名前(拡張子つき)。メッセージに名前が無ければ空の文字列。無ければ null。</summary>
@@ -108,7 +124,7 @@ internal static class NativeFailure
     public static string ExitCodeText(int exitCode) => "0x" + exitCode.ToString("X8", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// アプリのフォルダに無いと確かめられた、必要なファイル(GPU の実行に要る DLL と、同梱の VC++ ランタイム)。ディレクトリが分からない・無いときは空
+    /// アプリのフォルダに無いと確かめられた、必要なファイル(GPU の実行に要る DLL と、同梱の CUDA ランタイム・VC++ ランタイム)。ディレクトリが分からない・無いときは空
     /// (「無い」と言い切れないので、何も言わない)。
     /// </summary>
     public static IReadOnlyList<string> MissingFiles(string? nativeDirectory)
@@ -117,6 +133,6 @@ internal static class NativeFailure
         var present = new HashSet<string>(
             Directory.EnumerateFiles(nativeDirectory, "*.dll", SearchOption.TopDirectoryOnly).Select(Path.GetFileName)!,
             StringComparer.OrdinalIgnoreCase);
-        return BundledVcRuntimeFiles.Concat(NativeSelfCheck.RequiredFiles).Where(f => !present.Contains(f)).ToList();
+        return BundledVcRuntimeFiles.Concat(BundledCudaRuntimeFiles).Concat(NativeSelfCheck.RequiredFiles).Where(f => !present.Contains(f)).ToList();
     }
 }

@@ -5,6 +5,8 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using Ohanami.Core.Gpu;
+using Ohanami.Core.Native;
 
 namespace Ohanami.Core.Indexing;
 
@@ -26,11 +28,16 @@ internal static class RuntimeInfo
         return assembly.GetName().Version?.ToString() ?? throw new InvalidOperationException("アプリの版が取れない");
     }
 
+    /// <summary>画像の埋め込みの実行プロバイダの名前(ORT の DirectML EP の名前)。</summary>
+    public const string DmlExecutionProvider = "DmlExecutionProvider";
+
     /// <summary>
-    /// runs.runtime_json: 実行環境。ORT の版、実行プロバイダ、自己検査で実際にロードされた cu* / cudnn* / onnxruntime* などのモジュール(名前・パス・版)。
-    /// 自己検査の結果が無いとき(CPU の実行や偽物)は、<c>selfCheck</c> が null。<c>settings</c> は、実際に使った実行の設定(<c>cuda.use_tf32</c> など)。GPU の名前とドライバの版は未実装(キーを持たない)。
+    /// runs.runtime_json: 実行環境。実行プロバイダ、実行の方式(<c>method</c>。DirectML)、ORT の版(<c>ort_version</c>)、読まれた DirectML.dll の場所と版(<c>directml</c>)、
+    /// 使った GPU(<c>gpu</c>: 名前・LUID・ドライバの版・DXGI の番号)、自己検査で実際にロードされた directml* / onnxruntime* などのモジュール(名前・パス・版)。
+    /// 自己検査の結果が無いとき(CPU の実行や偽物)は、<c>selfCheck</c>・<c>ort_version</c>・<c>directml</c> が null。<c>gpu</c> は、選んだ GPU が無いとき null。
+    /// <c>settings</c> は、実際に使った実行の設定(<c>dml.device_id</c> など)。
     /// </summary>
-    public static string RuntimeJson(SelfCheckReport? selfCheck, string executionProvider, IReadOnlyDictionary<string, string>? settings = null)
+    public static string RuntimeJson(SelfCheckReport? selfCheck, string executionProvider, IReadOnlyDictionary<string, string>? settings = null, SelectedGpu? gpu = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executionProvider);
         var buffer = new ArrayBufferWriter<byte>(1024);
@@ -39,13 +46,40 @@ internal static class RuntimeInfo
             w.WriteStartObject();
             w.WriteNumber("format", Format);
             w.WriteString("execution_provider", executionProvider);
+            if (executionProvider == DmlExecutionProvider) w.WriteString("method", "DirectML"); else w.WriteNull("method");
+            if (selfCheck is null) w.WriteNull("ort_version"); else w.WriteString("ort_version", selfCheck.OrtVersion);
+            LoadedModule? directMl = selfCheck?.Modules.FirstOrDefault(m => string.Equals(m.Name, NativeSelfCheck.DirectMLFileName, StringComparison.OrdinalIgnoreCase));
+            if (directMl is null)
+            {
+                w.WriteNull("directml");
+            }
+            else
+            {
+                w.WriteStartObject("directml");
+                w.WriteString("path", directMl.Path);
+                if (directMl.Version is null) w.WriteNull("version"); else w.WriteString("version", directMl.Version);
+                w.WriteEndObject();
+            }
+            if (gpu is null)
+            {
+                w.WriteNull("gpu");
+            }
+            else
+            {
+                w.WriteStartObject("gpu");
+                w.WriteString("name", gpu.Name);
+                w.WriteString("luid", GpuIdentity.FormatLuid(gpu.Luid));
+                if (gpu.DriverVersion is null) w.WriteNull("driver_version"); else w.WriteString("driver_version", gpu.DriverVersion);
+                w.WriteNumber("dxgi_index", gpu.DxgiIndex);
+                w.WriteEndObject();
+            }
             if (settings is null)
             {
                 w.WriteNull("settings");
             }
             else
             {
-                // どの設定で作ったか(CUDA のプロバイダーのオプションそのもの、セッションの設定)。キーの順は固定(辞書順)
+                // どの設定で作ったか(DirectML のプロバイダーのオプションそのもの、セッションの設定)。キーの順は固定(辞書順)
                 w.WriteStartObject("settings");
                 foreach (KeyValuePair<string, string> kv in settings.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.WriteString(kv.Key, kv.Value);
                 w.WriteEndObject();

@@ -16,7 +16,7 @@ pwsh tools/release/Publish-Release.ps1 -Version 0.1.0 -RuntimeDirectory <runtime
 ```
 
 - 出力先は、リポジトリの外(既定は `%TEMP%\ohanami-release`)。空でなければ `-Force` が要る。
-- `runtime/`(CUDA・cuDNN・VC++ ランタイム・llama.cpp。Git に入れない)は、git の worktree には無いので、本体のものを `-RuntimeDirectory`(または環境変数 `OHANAMI_RUNTIME_DIR`)で指す。
+- `runtime/`(CUDA の実行時の DLL・VC++ ランタイム・llama.cpp。Git に入れない)は、git の worktree には無いので、本体のものを `-RuntimeDirectory`(または環境変数 `OHANAMI_RUNTIME_DIR`)で指す。
 - どこかが食い違えば、その時点で止まり、zip は作らない(終了コード 1)。`-NoZip` で、突き合わせまでで終わる。
 
 ## 突き合わせの内容

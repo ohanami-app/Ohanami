@@ -22,7 +22,7 @@ namespace Ohanami.Core;
 /// <param name="DatabasePath">例: %LOCALAPPDATA%\Ohanami\ohanami.db</param>
 /// <param name="ThumbnailDirectory">例: %LOCALAPPDATA%\Ohanami\thumbs</param>
 /// <param name="ModelDirectory">モデルの置き場(開発中は repo の models/ViT-SO400M-16-SigLIP2-384__ohanami)</param>
-/// <param name="NativeDirectory">通常は AppContext.BaseDirectory(ORT と CUDA の DLL があるところ)</param>
+/// <param name="NativeDirectory">通常は AppContext.BaseDirectory(ORT と DirectML の DLL があるところ)</param>
 /// <param name="Log">診断ログの出し先(App が実装する)</param>
 /// <param name="WatchFolders">true(既定)なら、登録したフォルダを監視し、定期・復帰の走査もする(<see cref="FolderWatcher"/>)。false は、走査のタイミングを自分で決めたいテスト・ツール用。</param>
 /// <param name="Vlm">VLM(llama-server とモデル)の場所。null なら VLM のジョブは無い(<see cref="JobKind.Vlm"/> を指定できない)。Core を開くときには何も検証・起動しない</param>
@@ -164,7 +164,7 @@ public sealed class OhanamiCore : IAsyncDisposable
             [Stage.Caption] = VlmCatalog.Current.ModelId,
         });
         var scanner = new Scanner(db, time);
-        var factory = new Siglip2ImageEmbedderFactory(options.ModelDirectory, _model, ModelCatalog.Name, options.NativeDirectory, _imageVerified.Task);
+        var factory = new Siglip2ImageEmbedderFactory(options.ModelDirectory, _model, ModelCatalog.Name, options.NativeDirectory, _imageVerified.Task, options.Log);
         var embed = new EmbedRunner(db, factory, new SkiaImagePreprocessor(), time, options.Log, OnEmbedded);
         var runners = new List<JobRunner> { embed };
         if (options.Vlm is { } vlm)

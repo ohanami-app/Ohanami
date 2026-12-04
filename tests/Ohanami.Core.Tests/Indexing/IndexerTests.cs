@@ -63,8 +63,8 @@ public sealed class IndexerTests : IDisposable
         Assert.Equal("embed", _fx.Scan.Text("SELECT job_kind FROM runs"));
         Assert.Equal("test-1.0", _fx.Scan.Text("SELECT app_version FROM runs"));
         Assert.NotNull(_fx.Scan.Text("SELECT ended_at FROM runs"));
-        Assert.Contains("1.31.1-fake", _fx.Scan.Text("SELECT runtime_json FROM runs")!);
-        Assert.Contains("cudnn64_9.dll", _fx.Scan.Text("SELECT runtime_json FROM runs")!);
+        Assert.Contains("1.24.4-fake", _fx.Scan.Text("SELECT runtime_json FROM runs")!);
+        Assert.Contains("DirectML.dll", _fx.Scan.Text("SELECT runtime_json FROM runs")!);
         Assert.Equal(1, _fx.Count("SELECT count(DISTINCT run_id) FROM stage_status"));
         // 資源は空いた
         Assert.Equal(1, _fx.Factory.CreateCount);
@@ -76,14 +76,14 @@ public sealed class IndexerTests : IDisposable
     [Fact]
     public async Task The_settings_the_encoder_reports_are_saved_in_the_run_row()
     {
-        _fx.Factory.Settings = new Dictionary<string, string> { ["cuda.use_tf32"] = "0", ["session.intra_op_threads"] = "2" };
+        _fx.Factory.Settings = new Dictionary<string, string> { ["dml.device_id"] = "0", ["session.intra_op_threads"] = "2" };
         await _fx.AddImagesAsync(2);
 
         await _fx.Indexer.StartAsync(Embed, Ct);
 
         string json = _fx.Scan.Text("SELECT runtime_json FROM runs")!;
         using var doc = System.Text.Json.JsonDocument.Parse(json);
-        Assert.Equal("0", doc.RootElement.GetProperty("settings").GetProperty("cuda.use_tf32").GetString());
+        Assert.Equal("0", doc.RootElement.GetProperty("settings").GetProperty("dml.device_id").GetString());
         Assert.Equal("2", doc.RootElement.GetProperty("settings").GetProperty("session.intra_op_threads").GetString());
     }
 
@@ -364,15 +364,15 @@ public sealed class IndexerTests : IDisposable
     public async Task Encoder_creation_failure_is_reported_in_engine_status_and_nothing_is_written()
     {
         await _fx.AddImagesAsync(3);
-        _fx.Factory.CreateFailure = new NativeRuntimeException("GPU の自己検査に失敗した: cudnn64_9.dll がアプリのディレクトリの外から読まれている(テスト)");
+        _fx.Factory.CreateFailure = new NativeRuntimeException("GPU の自己検査に失敗した: DirectML.dll がアプリのディレクトリの外から読まれている(テスト)");
 
         await _fx.Indexer.StartAsync(Embed, Ct);
 
         IndexState state = _fx.Indexer.State;
         Assert.Equal(IndexRunState.Failed, state.Run);
         Assert.Equal(EnginePhase.Failed, state.Engine.Phase);
-        Assert.Contains("cudnn64_9.dll", state.Engine.Message);
-        Assert.Contains("cudnn64_9.dll", state.LastError);
+        Assert.Contains("DirectML.dll", state.Engine.Message);
+        Assert.Contains("DirectML.dll", state.LastError);
         Assert.Equal(0, _fx.Count("SELECT count(*) FROM runs")); // runs の行は自己検査のあと。失敗した実行は行を残さない
         Assert.Equal(0, _fx.Count("SELECT count(*) FROM stage_status"));
         Assert.Equal(0, _fx.Count("SELECT count(*) FROM models"));
@@ -398,7 +398,7 @@ public sealed class IndexerTests : IDisposable
         Assert.Equal(EnginePhase.Ready, engine.Phase);
         Assert.NotNull(engine.SelfCheck);
         Assert.True(engine.SelfCheck!.Passed);
-        Assert.Equal("1.31.1-fake", engine.SelfCheck.OrtVersion);
+        Assert.Equal("1.24.4-fake", engine.SelfCheck.OrtVersion);
         Assert.Equal(IndexRunState.Running, _fx.Indexer.State.Run);
         Assert.Equal(JobKind.Embed, _fx.Indexer.State.CurrentJob);
 

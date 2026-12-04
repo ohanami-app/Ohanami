@@ -2,6 +2,8 @@
 
 状態: 採用
 
+画像の側の CUDA と cuDNN の部分は、0055 が置き換えた(画像の埋め込みは DirectML になった)。検索パスの設定・事前検査・自己検査の作りは、0055 も引き継いで使っている。
+
 ## 背景
 
 画像エンコーダ(画像を特徴ベクトルにする部分。0011)は、ONNX Runtime の CUDA 実行プロバイダ(NVIDIA GPU で計算する部品。CUDA EP)を使う。動かすには、ONNX Runtime 本体・CUDA EP のほかに、cuBLAS・cuBLASLt(行列計算のライブラリ)と cuDNN(ニューラルネットワーク用のライブラリ)の DLL(Windows の部品ファイル)が要る。これらは NuGet の ONNX Runtime には含まれない。

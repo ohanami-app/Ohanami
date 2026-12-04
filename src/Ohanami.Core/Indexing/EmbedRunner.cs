@@ -107,8 +107,8 @@ internal sealed class EmbedRunner : JobRunner
             if (!run.Started)
             {
                 await EnsureModelRegisteredAsync(ct).ConfigureAwait(false);
-                string provider = _embedder.SelfCheck is null ? "unknown" : "CUDAExecutionProvider";
-                await run.StartAsync(RuntimeInfo.RuntimeJson(_embedder.SelfCheck, provider, _embedder.ExecutionSettings), ct).ConfigureAwait(false);
+                string provider = _embedder.SelfCheck is null ? "unknown" : RuntimeInfo.DmlExecutionProvider;
+                await run.StartAsync(RuntimeInfo.RuntimeJson(_embedder.SelfCheck, provider, _embedder.ExecutionSettings, _embedder.Gpu), ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
