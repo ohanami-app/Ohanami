@@ -10,7 +10,7 @@ Windows 向けのローカル完結型スクリーンショット検索アプリ
 
 - .NET 10 / C#
 - UI: WPF。XAML も Binding も使わず、すべてコードで組む(Web 系のフロントエンド、MAUI、WinUI は使わない)
-- 画像埋め込み: SigLIP2 多言語モデルの ONNX を、ONNX Runtime(CUDA EP)でプロセス内実行する
+- 画像埋め込み: SigLIP2 多言語モデルの ONNX を、ONNX Runtime(DirectML EP)でプロセス内実行する
 - VLM: llama.cpp の `llama-server.exe` を同梱し、子プロセスとして起動・停止する(Ollama は使わない)
 - 画像のデコード: SkiaSharp。リサイズは自前
 - DB: SQLite(Microsoft.Data.Sqlite)

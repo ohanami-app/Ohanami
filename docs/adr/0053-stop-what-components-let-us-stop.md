@@ -115,7 +115,7 @@ ORT の部分は、次のとおり。
 | 上の続きで、ETW のセッションを始めたあとにもう一度呼ぶ | 測っていない | 1(DirectML の `ProcessInfo` だけ) |
 
 - DirectML の `ProcessInfo` は、どの呼び方でも 1 件出た。`DisableTelemetryEvents` を、環境のあとにも、セッションのあとにも、ETW の開始のあとにも呼んだが、減らなかった。件数の差は、ORT のプロバイダーの分だけだった。ORT のプロバイダーだけを受けた実行と、`DirectML.dll` のプロバイダーだけを受けた実行でも確かめた(後者は、どの呼び方でも 1 件)。
-- ORT のプロバイダーの動きは、CPU の実行(上の表)と同じ形だった。環境を作る瞬間の 6 件(4 種。`RegisterEpLibrary` が 2 組)は止まらず、そのあとは、呼んだ時点から止まった。DirectML では、このほかに ORT の `ExecutionProviderEvent` が、DirectML を設定した時点で 1 件出る(止める前なら出る)。
+- ORT のプロバイダーの動きは、CPU の実行(上の表)と同じ形だった。環境を作る瞬間の 6 件(4 種。`RegisterEpLibrary` が 2 組)は止まらず、そのあとは、呼んだ時点から止まった。DirectML では、このほかに ORT の `ExecutionProviderEvent` が、DirectML を設定した時点で 1 件出る(止める前なら出る)。また、セッションを作るときの `ProviderOptions` が、CPU の分に加えて DirectML の分も 1 件出る。止めないときの 23 件が、CPU の実行の 20 件より 3 件多いのは、この 2 件と、DirectML の `ProcessInfo` 1 件のため(元のイベントの一覧で、1 件ずつ種類を確かめた)。
 - Conv と Gemm を含む合成のモデルでも、`DirectML.dll` のプロバイダーが出したのは `ProcessInfo` だけだった。演算ごとのイベントの有無は、このモデルの大きさ・形の範囲で見た。SigLIP2 での出力は測っていない(未確認)。
 - 1.24.4 の `DriverInfo` は、表示アダプターの全部の名前とドライバの版。1.24.4 の `ProcessInfo` には、CPU の名前とメモリの量は無い。
 

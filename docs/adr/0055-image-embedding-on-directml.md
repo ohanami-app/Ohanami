@@ -12,7 +12,7 @@
 DirectML(DirectX 12 経由で、AMD・Intel・NVIDIA の GPU で機械学習を動かす Windows の仕組み)は、ORT の DirectML 実行プロバイダー(以下 DML EP)から使える。ただし、制約と代償がある。
 
 - ORT の DirectML 版の NuGet パッケージ(`Microsoft.ML.OnnxRuntime.DirectML`)は、1.24.4 が最後の版である。ORT の公式の説明では、DirectML は保守だけが続く扱いで、新機能の開発は WinML(Windows の新しい機械学習の仕組み)に移っている。ORT の版を上げ続けることは、この選び方では期待できない。
-- DML EP は、メモリパターンの最適化(`EnableMemoryPattern`)を切り、実行モードを逐次(`ORT_SEQUENTIAL`)にし、同じセッションで同時に Run を呼ばない前提で使う。扱える ONNX の opset は 20 まで。
+- DML EP は、メモリパターンの最適化(`EnableMemoryPattern`)を切り、実行モードを逐次(`ORT_SEQUENTIAL`)にし、同じセッションで同時に Run を呼ばない前提で使う。扱える ONNX の opset(ONNX の演算の定義の版。新しいほど、新しい演算が使える)は 20 まで。
 - DirectML 本体の DLL(`DirectML.dll`)は、ORT のパッケージには入らず、別のパッケージ(`Microsoft.AI.DirectML`)にある。Windows にも `DirectML.dll` が入っている(`System32`。版は Windows の更新で変わる)ので、アプリのフォルダに置き忘れても、エラーにならず、Windows のものが黙って読まれる。
 - `DirectML.dll` の使用許諾条件の 2 項 a) は、使い方についての情報を、ソフトウェアが集めて Microsoft に送ることがある、と書いている。
 
@@ -77,7 +77,7 @@ DirectML(DirectX 12 経由で、AMD・Intel・NVIDIA の GPU で機械学習を�
 | 内蔵 Radeon の DirectML | 1.1e-10 |
 | WARP(DirectML) | 5.7e-12 |
 
-- 作った 30 枚の画像での差は、内蔵 Radeon で最大 3e-9。GPU のテストの基準(1e-6。0011)には、2 桁以上の余裕がある。製品の経路(RTX 3070)での製品のコードのテストは、最大 3.5e-10 だった。TF32 のように数値の型が変わる故障は、この基準で通らない。
+- 作った 30 枚の画像での差は、内蔵 Radeon で最大 3e-9。GPU のテストの基準(1e-6。0011)には、2 桁以上の余裕がある。製品の経路(RTX 3070)での製品のコードのテストは、最大 3.5e-10 だった。TF32(NVIDIA の GPU が行列計算を速くするために、計算の精度を落とす数値の型)のように数値の型が変わる故障は、この基準で通らない。
 - 同じ入力を 2 回 Run した結果は、どの経路でも一致した。NaN と無限大は無かった。
 - GPU の無い PC の代わりの WARP は、動くが 1 枚が約 22 秒(1 万枚で約 62 時間)で、使えない。`device_id` では WARP を選べない(セッションが作れない)。
 - 内蔵 Radeon は動くが、1 枚が約 2.1 秒。使う GPU を選ぶ決まり(0054)が、専用メモリの小さい GPU を外す。

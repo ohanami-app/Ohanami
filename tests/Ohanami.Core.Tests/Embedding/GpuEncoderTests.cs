@@ -94,7 +94,7 @@ public sealed class GpuEncoderTests(ITestOutputHelper output)
             // DirectML.dll は、アプリのフォルダのものを読んでいる(System32 の、版が Windows 更新で変わるものではなく)
             LoadedModule directMl = Assert.Single(report.Modules, m => m.Name.Equals("DirectML.dll", StringComparison.OrdinalIgnoreCase));
             Assert.StartsWith(NativeSelfCheck.NormalizeDirectory(native), NativeSelfCheck.NormalizeDirectory(Path.GetDirectoryName(directMl.Path)!), StringComparison.OrdinalIgnoreCase);
-            Assert.StartsWith(NativeSelfCheck.ExpectedDirectMLVersion, directMl.Version, StringComparison.Ordinal);
+            Assert.True(NativeSelfCheck.DirectMLVersionMatches(directMl.Version!, NativeSelfCheck.ExpectedDirectMLVersion), directMl.Version);
             Assert.DoesNotContain(report.Modules, m => m.Name.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
 
             // ---- 参照(CPU の onnxruntime の出力。TestData)と一致
