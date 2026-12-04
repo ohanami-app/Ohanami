@@ -103,6 +103,29 @@ public sealed class GetRuntimeScriptTests
         Assert.DoesNotContain("python", script, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("vswhere", script, StringComparison.OrdinalIgnoreCase);              // Visual Studio の再配布のフォルダを探す道は無い
         Assert.DoesNotContain("aka.ms", script, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotMatch(@"&\s*\$exePath|&\s*\$vcRedist", script);
+        // 取ったパッケージを動かす書き方(呼び出し演算子・文字列の実行・プロセスの起動・cmd 経由)が、どこにも無い
+        Assert.DoesNotMatch(@"&\s*[""']?\$(exePath|vcRedist)", script);
+        Assert.DoesNotMatch(@"Invoke-Expression|\biex\b|Process\]::Start|cmd(\.exe)?\s+/c", script);
+    }
+
+    [Fact]
+    public void The_two_sha256_checks_that_guard_the_vc_package_and_the_extracted_files_are_in_the_script()
+    {
+        string script = Script();
+
+        // 取った直後の照合(パッケージも、ここを通る)。定数と違えば止まる
+        string saveDownload = Regex.Match(script, @"function Save-Download\b.*?\r?\n\}", RegexOptions.Singleline).Value;
+        Assert.NotEmpty(saveDownload);
+        Assert.Contains("取ったファイルの SHA-256 が定数と違う", saveDownload, StringComparison.Ordinal);
+        Assert.Contains("Save-Download $vcRedist.Url $vcRedist.Sha256", script, StringComparison.Ordinal);
+
+        // 取り出した 5 つの照合。本当の番人(expand.exe の終了コードは当てにならない)。VC++ の節の中にあること
+        int vc = script.IndexOf("# ---- 3. VC++", StringComparison.Ordinal);
+        Assert.True(vc > 0);
+        string vcSection = script[vc..];
+        Assert.Contains("$got -ne $f.Sha256", vcSection, StringComparison.Ordinal);
+        Assert.Contains("取り出したファイルの SHA-256 が、許可の表と違う", vcSection, StringComparison.Ordinal);
+        Assert.Contains("Install-Files $stage $dir $files", vcSection, StringComparison.Ordinal);
+        Assert.True(vcSection.IndexOf("許可の表と違う", StringComparison.Ordinal) < vcSection.IndexOf("Install-Files $stage $dir $files", StringComparison.Ordinal));   // 照合が、置くより前
     }
 }

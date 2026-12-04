@@ -59,7 +59,7 @@ llama.cpp には、次の部品のソースが入っている(llama.cpp の READ
 
 ### Microsoft の Visual C++ ランタイム
 
-次の DLL は、Microsoft Corporation が作ったもので、Ohanami の MIT License は及ばない。Microsoft の Visual Studio 2022 Community の使用許諾条件の 4 項(配布可能なコード)に従って、改変せずに入れてある。
+次の DLL は、Microsoft Corporation が作ったもので、Ohanami の MIT License は及ばない。Microsoft の Visual Studio 2022 Community の使用許諾条件の 4 項(配布可能なコード)の条件を守る形で、改変せずに入れてある。この根拠と、確かめていない点は、ADR 0044 に書いてある。
 
 `msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`
 

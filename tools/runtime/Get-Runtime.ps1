@@ -135,6 +135,8 @@ function Save-Download([string]$url, [string]$sha256, [string]$path) {
     New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
     & curl.exe --fail --location --silent --show-error --retry 3 --output $path $url
     if ($LASTEXITCODE -ne 0) { throw "取得に失敗した(curl の終了コード $LASTEXITCODE): $url" }
+    # 取った直後(中身を開く前)の照合。VC++ のパッケージも、ここを通る。定数と違えば、取ったファイルを消して止まる
+    # (GetRuntimeScriptTests が、この文言があることを読む)
     $got = Get-Sha256 $path
     if ($got -ne $sha256) {
         Remove-Item -LiteralPath $path -Force
@@ -310,6 +312,9 @@ if (-not $SkipVc) {
                 if (-not (Test-Path -LiteralPath $src)) { throw "a4 の中に、置くファイルが無い: $($f.Name)_amd64" }
                 $target = Join-Path $stage $f.Name
                 Copy-Item -LiteralPath $src -Destination $target
+                # 本当の番人は、この突き合わせである。expand.exe の終了コードは当てにならない(cab の中の、置く 5 つに関わらない所が壊れていても 0 を返す。
+                # 置く 5 つの中身が壊れていても 0 を返すことがあり、その壊れは、ここでしか見つからない)。この照合を消すと、壊れた DLL が置かれる
+                # (GetRuntimeScriptTests が、この文言があることを読む)
                 $got = Get-Sha256 $target
                 if ($got -ne $f.Sha256) { throw "取り出したファイルの SHA-256 が、許可の表と違う: $($f.Name)`n  表 $($f.Sha256)`n  実際 $got" }
             }
