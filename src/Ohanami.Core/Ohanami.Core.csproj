@@ -18,6 +18,8 @@
     <InternalsVisibleTo Include="Ohanami.KanaYardstick" />
     <!-- データ削除の道具のテスト(tests/Ohanami.RemoveData.Tests): 実際の書き手(DB・サムネイル・ログ・ダウンロード)で作った根を、道具で消す -->
     <InternalsVisibleTo Include="Ohanami.RemoveData.Tests" />
+    <!-- 画像の埋め込みの子プロセス(src/Ohanami.Embedder): Main が、Core の入口(EmbedChildEntry)を呼ぶ -->
+    <InternalsVisibleTo Include="Ohanami.Embedder" />
   </ItemGroup>
 
   <ItemGroup>

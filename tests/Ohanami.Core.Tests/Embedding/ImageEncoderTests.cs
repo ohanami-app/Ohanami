@@ -9,7 +9,7 @@ using Xunit;
 namespace Ohanami.Core.Tests;
 
 /// <summary>
-/// 画像エンコーダのセッションの扱い(作り直し・再試行・Dispose)。偽のセッションで確かめる(GPU もモデルのファイルも要らない)。
+/// 画像エンコーダ(セッション + 親の側の L2 正規化)の扱い。偽のセッションで確かめる(GPU もモデルのファイルも要らない)。
 /// </summary>
 public sealed class ImageEncoderTests
 {
@@ -65,7 +65,6 @@ public sealed class ImageEncoderTests
         Assert.Equal(Embeddings.L2Normalize(Vec()), e);       // C# 側で必ず正規化する(スケールに依らない)
         Assert.Equal(Embeddings.L2Normalize(Vec(5f)), e, new ApproxComparer());
         Assert.Single(factory.Created);
-        Assert.Equal(0, encoder.RecreateCount);
         Assert.Equal("fake-0", encoder.SelfCheck!.OrtVersion);
     }
 
@@ -76,78 +75,27 @@ public sealed class ImageEncoderTests
     }
 
     [Fact]
-    public void A_failed_run_disposes_the_session_recreates_it_and_retries_the_same_image_once()
+    public void A_failed_run_surfaces_as_ImageRunException_and_the_encoder_does_not_retry()
     {
-        // 1 つ目のセッションは 2 回目の Run で失敗し、作り直したセッションは成功する
-        var factory = new FakeFactory(id => new FakeSession(id, n => id == 0 && n == 1 ? throw RunFailure() : Vec()));
-        using var encoder = new Siglip2ImageEncoder(factory);
-
-        encoder.Embed(Tensor());                         // セッション 0 の 1 回目: 成功
-        float[] e = encoder.Embed(Tensor());             // セッション 0 の 2 回目: 失敗 → 作り直して再試行 → 成功
-        Assert.Equal(Embeddings.L2Normalize(Vec()), e);
-
-        Assert.Equal(2, factory.Created.Count);
-        Assert.True(factory.Created[0].Disposed);        // 失敗したセッションは捨てた
-        Assert.False(factory.Created[1].Disposed);
-        Assert.Equal(1, factory.Created[1].Runs);        // 再試行は新しいセッションで 1 回
-        Assert.Equal(1, encoder.RecreateCount);
-        Assert.Equal("fake-1", encoder.SelfCheck!.OrtVersion); // 作り直しのたびに自己検査の結果も更新される
-
-        encoder.Embed(Tensor());                         // 以後は新しいセッションで普通に動く
-        Assert.Equal(2, factory.Created.Count);
-    }
-
-    [Fact]
-    public void If_the_retry_also_fails_the_failure_is_reported_and_there_is_no_second_retry()
-    {
+        // セッションの作り直しと再試行は、子プロセスの側の問題として呼び出し側(EmbedRunner)が持つ。エンコーダは失敗をそのまま返す
         var factory = new FakeFactory(id => new FakeSession(id, _ => throw RunFailure("always " + id)));
         using var encoder = new Siglip2ImageEncoder(factory);
 
         var e = Assert.Throws<ImageRunException>(() => encoder.Embed(Tensor()));
-        Assert.Contains("always 0", e.Message, StringComparison.Ordinal);   // 1 回目の理由
-        Assert.Contains("always 1", e.Message, StringComparison.Ordinal);   // 2 回目の理由
-        Assert.Equal(2, factory.Created.Count);                              // 作り直しは 1 回だけ
+        Assert.Contains("always 0", e.Message, StringComparison.Ordinal);
+        Assert.Single(factory.Created);
         Assert.Equal(1, factory.Created[0].Runs);
-        Assert.Equal(1, factory.Created[1].Runs);
-        Assert.True(factory.Created[0].Disposed);
-        Assert.Equal(1, encoder.RecreateCount);
+        Assert.False(factory.Created[0].Disposed);
     }
 
     [Fact]
-    public void The_next_image_gets_its_own_retry_after_a_failed_one()
+    public void An_output_with_zero_norm_is_an_InvalidDataException()
     {
-        // 画像 A は 2 回とも失敗、画像 B は成功(次の画像には新しい 1 回の再試行が付く)
-        int call = 0;
-        var factory = new FakeFactory(id => new FakeSession(id, _ => call++ < 2 ? throw RunFailure() : Vec()));
-        using var encoder = new Siglip2ImageEncoder(factory);
-        Assert.Throws<ImageRunException>(() => encoder.Embed(Tensor()));
-        float[] b = encoder.Embed(Tensor());
-        Assert.Equal(Embeddings.L2Normalize(Vec()), b);
-        Assert.Equal(2, factory.Created.Count);
-    }
-
-    [Fact]
-    public void If_recreating_the_session_fails_the_error_propagates_and_the_encoder_is_left_unusable()
-    {
-        var factory = new FakeFactory(id => new FakeSession(id, _ => throw RunFailure()));
-        using var encoder = new Siglip2ImageEncoder(factory);
-        factory.FailOnCreate = true;
-
-        var e = Assert.Throws<InvalidOperationException>(() => encoder.Embed(Tensor()));
-        Assert.Contains("作り直しに失敗", e.Message, StringComparison.Ordinal);
-        Assert.True(factory.Created[0].Disposed);
-        Assert.Throws<ObjectDisposedException>(() => encoder.Embed(Tensor()));   // セッションが無いまま残さない
-    }
-
-    [Fact]
-    public void Errors_that_are_not_run_failures_are_not_retried()
-    {
-        // ノルム 0(= 不正な出力)は InvalidDataException。セッションを作り直しても直らないので再試行しない
+        // ノルム 0(= 不正な出力)は InvalidDataException
         var factory = new FakeFactory(id => new FakeSession(id, _ => new float[ModelCatalog.EmbeddingDim]));
         using var encoder = new Siglip2ImageEncoder(factory);
         Assert.Throws<InvalidDataException>(() => encoder.Embed(Tensor()));
         Assert.Single(factory.Created);
-        Assert.Equal(0, encoder.RecreateCount);
         Assert.Equal(1, factory.Created[0].Runs);
     }
 
@@ -185,24 +133,6 @@ public sealed class ImageEncoderTests
         Assert.Throws<InvalidOperationException>(() => new Siglip2ImageEncoder(factory));
     }
 
-    [Fact]
-    public void Concurrent_callers_are_serialized()
-    {
-        int active = 0, maxActive = 0;
-        var factory = new FakeFactory(id => new FakeSession(id, _ =>
-        {
-            int now = System.Threading.Interlocked.Increment(ref active);
-            int seen;
-            while ((seen = System.Threading.Volatile.Read(ref maxActive)) < now && System.Threading.Interlocked.CompareExchange(ref maxActive, now, seen) != seen) { }
-            System.Threading.Thread.Sleep(2);
-            System.Threading.Interlocked.Decrement(ref active);
-            return Vec();
-        }));
-        using var encoder = new Siglip2ImageEncoder(factory);
-        System.Threading.Tasks.Parallel.For(0, 16, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 8 }, _ => encoder.Embed(Tensor()));
-        Assert.Equal(1, maxActive);
-    }
-
     // ---------------------------------------------------------------- 作成の前提の検査(ファイル・Configure)
 
     private static EmbeddingModelSpec TinySpec(string dir)
@@ -227,7 +157,7 @@ public sealed class ImageEncoderTests
     public void Creating_the_gpu_encoder_without_the_model_files_throws_ModelMismatchException()
     {
         using var tmp = new Ohanami.Core.Tests.Data.TempDirectory();
-        Assert.Throws<ModelMismatchException>(() => Siglip2ImageEncoder.Create(tmp.Path, ModelCatalog.Current, tmp.Path));
+        Assert.Throws<ModelMismatchException>(() => Siglip2ImageEncoder.CreateGpuForTests(tmp.Path, ModelCatalog.Current, tmp.Path));
         Assert.Throws<ModelMismatchException>(() => Siglip2TextEncoder.Create(tmp.Path, ModelCatalog.Current));
     }
 
@@ -237,7 +167,7 @@ public sealed class ImageEncoderTests
         using var tmp = new Ohanami.Core.Tests.Data.TempDirectory();
         _ = TinySpec(tmp.Path);
         // 中身は 16 バイトだが、カタログは 1.7GB を期待する
-        var e = Assert.Throws<ModelMismatchException>(() => Siglip2ImageEncoder.Create(tmp.Path, ModelCatalog.Current, tmp.Path));
+        var e = Assert.Throws<ModelMismatchException>(() => Siglip2ImageEncoder.CreateGpuForTests(tmp.Path, ModelCatalog.Current, tmp.Path));
         Assert.Contains("visual/model.onnx", e.Message, StringComparison.Ordinal);
         Assert.Contains("サイズ", e.Message, StringComparison.Ordinal);
     }
@@ -249,7 +179,7 @@ public sealed class ImageEncoderTests
         EmbeddingModelSpec tiny = TinySpec(tmp.Path);
         using var native = new Ohanami.Core.Tests.Data.TempDirectory();
         // Configure が済んでいない(または別のディレクトリで済んでいる)ので、ORT に触る前に止まる
-        var e = Assert.Throws<Ohanami.Core.NativeRuntimeException>(() => Siglip2ImageEncoder.Create(tmp.Path, tiny, native.Path));
+        var e = Assert.Throws<Ohanami.Core.NativeRuntimeException>(() => Siglip2ImageEncoder.CreateGpuForTests(tmp.Path, tiny, native.Path));
         Assert.Contains("Configure", e.Message, StringComparison.Ordinal);
     }
 

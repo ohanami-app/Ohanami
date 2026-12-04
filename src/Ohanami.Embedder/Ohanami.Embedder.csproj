@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 画像の埋め込み(SigLIP2 の画像側。DirectML)を動かす子プロセス(ADR 0056)。親(アプリ)が、2 本の匿名パイプで、テンソルを送り、ベクトルを受け取る。
+       Main は薄く、中身は Core の EmbedChildEntry。UI に依存しない(-windows を付けない)。
+       アプリの exe の隣に置いて、アプリの DLL を使う。DirectML.dll は、ここでも置く(ビルドの出力だけで動かせるように)。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Ohanami.Embedder</AssemblyName>
+    <RootNamespace>Ohanami.Embedder</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ohanami.Core\Ohanami.Core.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\build\OhanamiDirectML.targets" />
+
+</Project>

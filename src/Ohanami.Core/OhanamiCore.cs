@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Ohanami.Core.Data;
 using Ohanami.Core.Embedding;
+using Ohanami.Core.Embedding.Child;
 using Ohanami.Core.FullText;
 using Ohanami.Core.Indexing;
 using Ohanami.Core.Models;
@@ -164,7 +165,7 @@ public sealed class OhanamiCore : IAsyncDisposable
             [Stage.Caption] = VlmCatalog.Current.ModelId,
         });
         var scanner = new Scanner(db, time);
-        var factory = new Siglip2ImageEmbedderFactory(options.ModelDirectory, _model, ModelCatalog.Name, options.NativeDirectory, _imageVerified.Task, options.Log);
+        var factory = new ChildEmbedderFactory(_model, ModelCatalog.Name, ChildEmbedderFactory.LaunchFor(options.ModelDirectory, _model, options.NativeDirectory), _imageVerified.Task, options.Log);
         var embed = new EmbedRunner(db, factory, new SkiaImagePreprocessor(), time, options.Log, OnEmbedded);
         var runners = new List<JobRunner> { embed };
         if (options.Vlm is { } vlm)

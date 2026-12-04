@@ -47,9 +47,11 @@ public sealed class GpuEncoderTests(ITestOutputHelper output)
     /// 合計は、置き場所に依らず「この GPU の仕事のために確保されている量」を見る(Dispose のあとに両方とも戻ることを確かめるので、合計でよい)。
     /// テストのプロセスは画面を出さないので、使うのは埋め込みの GPU だけ。値が無ければ 0。
     /// </summary>
-    private static long UsedVramMiB()
+    private static long UsedVramMiB() => UsedVramMiB(Environment.ProcessId);
+
+    /// <summary>指定したプロセス(pid)の VRAM(専用+共有。MiB)。無ければ 0(終わったプロセスも 0)。</summary>
+    internal static long UsedVramMiB(int pid)
     {
-        int pid = Environment.ProcessId;
         long bytes = 0;
         foreach (string counter in new[] { "Dedicated Usage", "Shared Usage" })
             bytes += new PdhProcessGpuMemory(counter).ReadDedicatedBytes().Where(kv => kv.Key.Pid == pid).Sum(kv => kv.Value);
@@ -80,7 +82,7 @@ public sealed class GpuEncoderTests(ITestOutputHelper output)
 
         // ---- 作成(1 回目): 検索パス → 必要ファイル → セッション → ダミーの Run → 自己検査
         sw.Restart();
-        Siglip2ImageEncoder encoder = Siglip2ImageEncoder.Create(ModelDirectory, ModelCatalog.Current, native);
+        Siglip2ImageEncoder encoder = Siglip2ImageEncoder.CreateGpuForTests(ModelDirectory, ModelCatalog.Current, native);
         double createSeconds = sw.Elapsed.TotalSeconds;
         long vramCreated;
         double medianRunMs, minCos = 1;
@@ -132,7 +134,7 @@ public sealed class GpuEncoderTests(ITestOutputHelper output)
 
         // ---- 作り直し(Pause → Resume): 2 回目の作成も同じ手順で通り、続けて動く
         sw.Restart();
-        using (Siglip2ImageEncoder second = Siglip2ImageEncoder.Create(ModelDirectory, ModelCatalog.Current, native))
+        using (Siglip2ImageEncoder second = Siglip2ImageEncoder.CreateGpuForTests(ModelDirectory, ModelCatalog.Current, native))
         {
             double secondCreateSeconds = sw.Elapsed.TotalSeconds;
             Assert.True(second.SelfCheck!.Passed);

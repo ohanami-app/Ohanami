@@ -49,56 +49,6 @@ public sealed class EmbedRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_session_recreation_inside_the_encoder_is_logged_once_with_the_count_and_the_reason()
-    {
-        // スリープの復帰のあとの最初の Run が失敗して、エンコーダが作り直して成功した場合は、結果の上では見えない。ログに残す(ADR 0026)
-        await _fx.AddImagesAsync(5);
-        _fx.Factory.OnEmbed = index =>
-        {
-            if (index != 2) return;
-            _fx.Factory.Last!.RecreateCount = 1;
-            _fx.Factory.Last.LastRecreateReason = "CUDA error: the launch failed";
-        };
-
-        RunEnd end = await _fx.Runner.RunAsync(NewRecorder(), () => false, Ct);
-
-        Assert.Equal(RunEnd.Drained, end);
-        Assert.Equal(5, _fx.Runner.Summarize().Single().Done);
-        string line = Assert.Single(_fx.Log.Messages, m => m.Contains("セッションを作り直した", StringComparison.Ordinal));   // 1 回の作り直しは 1 行(以降の画像で重ねて出さない)
-        Assert.StartsWith("INFO ", line, StringComparison.Ordinal);
-        Assert.Contains("累計 1 回", line, StringComparison.Ordinal);
-        Assert.Contains("CUDA error: the launch failed", line, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task No_recreation_means_no_recreation_line_and_a_second_recreation_is_a_second_line()
-    {
-        await _fx.AddImagesAsync(6);
-        _fx.Factory.OnEmbed = index =>
-        {
-            if (index == 2) { _fx.Factory.Last!.RecreateCount = 1; _fx.Factory.Last.LastRecreateReason = "first"; }
-            if (index == 5) { _fx.Factory.Last!.RecreateCount = 2; _fx.Factory.Last.LastRecreateReason = "second"; }
-        };
-
-        await _fx.Runner.RunAsync(NewRecorder(), () => false, Ct);
-
-        string[] lines = _fx.Log.Messages.Where(m => m.Contains("セッションを作り直した", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(2, lines.Length);
-        Assert.Contains("累計 2 回", lines[1], StringComparison.Ordinal);
-        Assert.Contains("second", lines[1], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Without_any_recreation_nothing_is_logged()
-    {
-        await _fx.AddImagesAsync(3);
-
-        await _fx.Runner.RunAsync(NewRecorder(), () => false, Ct);
-
-        Assert.DoesNotContain(_fx.Log.Messages, m => m.Contains("セッションを作り直した", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public async Task Yielded_after_exactly_the_current_image_when_the_signal_turns_true()
     {
         await _fx.AddImagesAsync(10);

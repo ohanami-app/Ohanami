@@ -65,6 +65,18 @@ internal static class OrtSessions
         ["session.disable_cpu_ep_fallback"] = "1",
     };
 
+    /// <summary>
+    /// 実際に ORT に渡す値を、1 つの表にしたもの(<c>runs.runtime_json</c> の <c>settings</c>。device_id は選んだ GPU の番号)。
+    /// DirectML のオプションは「dml.」、セッションの設定は「session.」を付ける。
+    /// </summary>
+    public static Dictionary<string, string> ImageExecutionSettings(int deviceId)
+    {
+        var all = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> kv in ImageDmlProviderOptions(deviceId)) all["dml." + kv.Key] = kv.Value;
+        foreach (KeyValuePair<string, string> kv in ImageSessionSettings()) all["session." + kv.Key.Replace("session.", "", StringComparison.Ordinal)] = kv.Value;
+        return all;
+    }
+
     /// <summary>画像側を DirectML EP で開く。CPU にノードが落ちたらセッション作成を失敗させる(黙って遅くならない)。設定は <see cref="ImageDmlProviderOptions"/> と <see cref="ImageSessionSettings"/>。</summary>
     public static InferenceSession OpenImageDml(string visualOnnxPath, int deviceId) => TranslateNativeFailure(() => OpenImageDmlCore(visualOnnxPath, deviceId));
 

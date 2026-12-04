@@ -5,13 +5,13 @@
     配布物の中身は、tools/release/allowed-files.tsv(名前を 1 つずつ書いた許可の表)と突き合わせる(tools/release/Publish-Release.ps1)。
     ここで外すのは、NuGet のパッケージが運んでくる、実行に要らないもの:
       - onnxruntime.lib(リンク用のライブラリ)
-      - libSkiaSharp.pdb(約 92MB。デバッグ用)と、参照先の Ohanami.Core.pdb
+      - libSkiaSharp.pdb(約 92MB。デバッグ用)と、参照先の Ohanami.Core.pdb・Ohanami.Embedder.pdb
     Ohanami 自身の pdb は、CopyOutputSymbolsToPublishDirectory を false にして入れない(pdb には、ビルドした PC の絶対パスが入る)。
     開発のビルド(Debug)の出力には、これらが残る(配布物ではないので、外さない)。
   -->
   <PropertyGroup>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
-    <OhanamiNotPublished>;onnxruntime.lib;libSkiaSharp.pdb;Ohanami.Core.pdb;</OhanamiNotPublished>
+    <OhanamiNotPublished>;onnxruntime.lib;libSkiaSharp.pdb;Ohanami.Core.pdb;Ohanami.Embedder.pdb;</OhanamiNotPublished>
   </PropertyGroup>
 
   <!--

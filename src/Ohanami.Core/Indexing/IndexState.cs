@@ -20,8 +20,11 @@ public interface ICoreLog
 /// </summary>
 public enum IndexRunState { Idle, Running, Pausing, Paused, Failed, Waiting }
 
-/// <summary>画像エンコーダ(GPU)の状態。起動時には NotCreated。最初の埋め込みの直前に作って自己検査し、結果を出す。</summary>
-public enum EnginePhase { NotCreated, Checking, Ready, Failed }
+/// <summary>
+/// 画像エンコーダ(GPU)の状態。起動時には NotCreated。最初の埋め込みの直前に作って自己検査し、結果を出す。
+/// <c>Recovering</c> は、動いている途中で子プロセスが異常になり、止めて待ち、起こし直そうとしている間(<see cref="EngineStatus.Message"/> が異常の理由)。
+/// </summary>
+public enum EnginePhase { NotCreated, Checking, Ready, Failed, Recovering }
 
 public sealed record EngineStatus(EnginePhase Phase, string? Message, SelfCheckReport? SelfCheck)
 {

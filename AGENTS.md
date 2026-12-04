@@ -26,6 +26,7 @@ Ohanami.sln
 src/
   Ohanami.Core/             ドメイン、インデックスのパイプライン、検索、DB アクセス。UI に依存しない
   Ohanami.App/              WPF のアプリ。Core を参照するだけ
+  Ohanami.Embedder/         画像の埋め込み(SigLIP2・DirectML)を動かす子プロセス。Main だけで、中身は Core。アプリの exe の隣に並ぶ
   Ohanami.RemoveData/       データ削除の道具(.cmd と .ps1。配布の zip に入る。アプリの外の、Windows PowerShell 5.1 の道具)。C# ではない
 tests/
   Ohanami.Core.Tests/       Core のテスト。正解データは TestData/
@@ -34,6 +35,7 @@ tests/
   Ohanami.KanaYardstick.Tests/  tools/Ohanami.KanaYardstick のテスト
   Ohanami.RemoveData.Tests/ 削除の道具のテスト。Windows PowerShell 5.1 を起動して、%TEMP% の下に作った根だけを消す。ソースを読む見張りと、アプリの本物の書き手で作った根を消す通しを含む
   Ohanami.FakeLlamaServer/  VLM の起動・停止のテストに使う、偽の llama-server
+  Ohanami.FakeEmbedder/     画像の埋め込みの子プロセスのテストに使う、偽の子(死ぬ・固まる・でたらめを返す、などを環境変数で選ぶ)
 tools/
   Ohanami.Bench/            検索の回帰ベンチと採点
   Ohanami.KanaYardstick/    合成画像で、VLM の濁点・半濁点の読み取りを測る(手元専用。画像は乱数の種から作り直す)

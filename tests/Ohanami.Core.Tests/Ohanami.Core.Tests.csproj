@@ -17,6 +17,9 @@
     <ProjectReference Include="..\..\src\Ohanami.Core\Ohanami.Core.csproj" />
     <!-- 偽の llama-server(LlamaServer のテスト用。exe がテストの出力に入る) -->
     <ProjectReference Include="..\Ohanami.FakeLlamaServer\Ohanami.FakeLlamaServer.csproj" />
+    <!-- 偽の画像の埋め込みの子(子の起動・停止・起こし直しのテスト用)と、実物の子(GPU のテストが、子の出力をプロセス内の出力と比べる)。exe がテストの出力に入る -->
+    <ProjectReference Include="..\Ohanami.FakeEmbedder\Ohanami.FakeEmbedder.csproj" />
+    <ProjectReference Include="..\..\src\Ohanami.Embedder\Ohanami.Embedder.csproj" />
   </ItemGroup>
 
   <ItemGroup>
