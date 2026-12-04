@@ -108,4 +108,36 @@ public sealed class RuntimeSettingsTests
         using JsonDocument child = JsonDocument.Parse(RuntimeInfo.RuntimeJson(null, RuntimeInfo.DmlExecutionProvider, null, null, childProtocol: 1));
         Assert.Equal(1, child.RootElement.GetProperty("embed_child").GetProperty("protocol").GetInt32());
     }
+
+    [Fact]
+    public void Vlm_runtime_json_fixes_the_method_and_writes_the_gpu_the_same_way_as_the_embedding_row()
+    {
+        string vlm = RuntimeInfo.VlmRuntimeJson("llama-server", Gpu, "version: 12110 (cd959bae9)", 12110, "cd959bae9", @"C:pp\llama-server.exe", "ab12",
+            ["-ngl", "99", "-sm", "none", "-dev", "Vulkan0"], 1234, 5678, "Vulkan0", "exact", ["Vulkan0: Test GPU (8192 MiB, 7000 MiB free)"], "model.gguf", "mmproj.gguf", 3584);
+        string embed = RuntimeInfo.RuntimeJson(null, RuntimeInfo.DmlExecutionProvider, null, Gpu);
+
+        using JsonDocument v = JsonDocument.Parse(vlm);
+        using JsonDocument e = JsonDocument.Parse(embed);
+        JsonElement root = v.RootElement;
+        Assert.Equal("Vulkan", root.GetProperty("method").GetString());
+        Assert.Equal(1, root.GetProperty("format").GetInt32());
+        Assert.Equal("llama-server", root.GetProperty("execution_provider").GetString());   // 行によって意味が違う(埋め込みは ORT の EP の名前。ADR 0056・0057)
+        Assert.Equal(e.RootElement.GetProperty("gpu").GetRawText(), root.GetProperty("gpu").GetRawText());   // 同じ書き手
+        JsonElement server = root.GetProperty("llama_server");
+        Assert.Equal("Vulkan0", server.GetProperty("device_arg").GetString());
+        Assert.Equal("exact", server.GetProperty("device_match").GetString());
+        Assert.Equal("Vulkan0: Test GPU (8192 MiB, 7000 MiB free)", server.GetProperty("devices")[0].GetString());
+    }
+
+    [Fact]
+    public void Vlm_runtime_json_records_a_missing_dev_argument_as_null()
+    {
+        string vlm = RuntimeInfo.VlmRuntimeJson("llama-server", Gpu, "v", 1, "c", "e", "s", ["-sm", "none"], 1, 2, null, "none", [], "g", "m", null);
+
+        using JsonDocument doc = JsonDocument.Parse(vlm);
+        JsonElement server = doc.RootElement.GetProperty("llama_server");
+        Assert.Equal(JsonValueKind.Null, server.GetProperty("device_arg").ValueKind);
+        Assert.Equal("none", server.GetProperty("device_match").GetString());
+        Assert.Equal(0, server.GetProperty("devices").GetArrayLength());
+    }
 }

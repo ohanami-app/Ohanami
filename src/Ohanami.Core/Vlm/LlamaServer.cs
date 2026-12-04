@@ -14,16 +14,71 @@ using Ohanami.Core.Native;
 
 namespace Ohanami.Core.Vlm;
 
+/// <summary>
+/// llama-server の起動・待ち・停止の失敗の種類。VLM の実行(<see cref="VlmRunner"/>)が、異常のあとの待ちとやり直しの対象にするかを決めるのに使う(ADR 0026)。
+/// 待てば直りうる種類(<see cref="LlamaServerFailureKinds.IsCounted"/>)だけを「異常」に数える。それ以外(<see cref="Other"/> を含む)は、数えずに実行を止める。
+/// </summary>
+internal enum LlamaServerFailureKind
+{
+    /// <summary>上のどれでもない失敗(既定)。待っても直るとは言えないので、数えずに止める。</summary>
+    Other = 0,
+
+    /// <summary>/health の前にプロセスが終わった(ポートを替えたやり直しも尽きた)。数える。</summary>
+    ExitedAtStart,
+
+    /// <summary>/health が上限の時間内に 200 にならなかった。数える。</summary>
+    HealthTimeout,
+
+    /// <summary>llama-server が、使える GPU を見つけられなかった(出力の <see cref="NativeFailure.LlamaNoUsableGpuMarker"/>、または <c>--list-devices</c> に Vulkan の GPU が無い)。数える(ドライバの立ち上がりを待てば直りうる)。</summary>
+    NoUsableGpu,
+
+    /// <summary><c>--list-devices</c> が失敗した(起動しない・時間内に終わらない・終了コードが 0 でない・読めない)。数える。</summary>
+    DeviceListFailed,
+
+    /// <summary>実行の頭で一意に決まった GPU の名前が、起こし直しのときの <c>--list-devices</c> に無い(GPU の構成が変わった)。数える。</summary>
+    DeviceNameChanged,
+
+    /// <summary>DLL が読めない(終了コード 0xC0000135)。ファイルが足りない。数えない。</summary>
+    FilesMissing,
+
+    /// <summary><c>--list-devices</c> に Vulkan 以外の GPU の行がある(古い版のファイルが残っている)。数えない。</summary>
+    StaleBackendFiles,
+
+    /// <summary>/health が、200 でも 503 でもない応答を返した。数えない。</summary>
+    UnexpectedHealth,
+}
+
+internal static class LlamaServerFailureKinds
+{
+    /// <summary>
+    /// 異常に数える種類か。<b>許可の列挙</b>: 列挙に無い種類(これから足す種類を含む)は、数えない(既定は false)。
+    /// 数えない失敗は、待ってもやり直しても直らないので、すぐ実行を止める。
+    /// </summary>
+    public static bool IsCounted(LlamaServerFailureKind kind) => kind switch
+    {
+        LlamaServerFailureKind.ExitedAtStart => true,
+        LlamaServerFailureKind.HealthTimeout => true,
+        LlamaServerFailureKind.NoUsableGpu => true,
+        LlamaServerFailureKind.DeviceListFailed => true,
+        LlamaServerFailureKind.DeviceNameChanged => true,
+        _ => false,
+    };
+}
+
 /// <summary>llama-server の起動・待ち・停止の失敗。メッセージに、直近のログ(標準出力・標準エラーの末尾)を入れる。</summary>
 internal sealed class LlamaServerException : Exception
 {
-    public LlamaServerException(string message) : base(message) { }
+    public LlamaServerException(string message, LlamaServerFailureKind kind = LlamaServerFailureKind.Other) : base(message) { Kind = kind; }
 
-    public LlamaServerException(string message, Exception inner) : base(message, inner) { }
+    public LlamaServerException(string message, Exception inner, LlamaServerFailureKind kind = LlamaServerFailureKind.Other) : base(message, inner) { Kind = kind; }
+
+    /// <summary>失敗の種類(<see cref="LlamaServerFailureKinds.IsCounted"/> が、数えるかを決める)。</summary>
+    public LlamaServerFailureKind Kind { get; }
 }
 
 /// <summary>
-/// llama-server の起動の指定。引数は <see cref="LlamaServerArguments.Build"/> が明示的に組み立てる(評価で決めた最終構成。ADR 0019: <c>-ngl 99 -c 8192 -np 1 -cram 0 -lm none --no-mmproj-offload</c>)。
+/// llama-server の起動の指定。引数は <see cref="LlamaServerArguments.Build"/> が明示的に組み立てる(評価で決めた構成。ADR 0019: <c>-ngl 99 -c 8192 -np 1 -cram 0 -lm none --no-mmproj-offload</c>。
+/// Vulkan 版では、これに <c>-sm none</c> と、GPU が一意に決まったときの <c>-dev</c> を足す。ADR 0057)。
 /// </summary>
 /// <param name="ExePath">llama-server.exe(検証は <see cref="VlmVerifier"/> が済ませてから渡す)。</param>
 /// <param name="GgufPath">GGUF のフルパス。</param>
@@ -36,6 +91,7 @@ internal sealed class LlamaServerException : Exception
 /// <param name="MaxPortAttempts">起動に失敗した(プロセスが早く終わった)ときの、ポートを替えてのやり直しを含む試行の上限(既定 3)。</param>
 /// <param name="Environment">子プロセスに足す環境変数(テストで偽サーバの動きを指定する。製品では null)。</param>
 /// <param name="OutputDrainTimeout">終わったプロセスの出力を最後まで読むのを待つ上限(既定 2 秒。<see cref="LlamaServer.LogTailAfterExitAsync"/>)。テストが短くするためのもの。製品では null。</param>
+/// <param name="DeviceName"><c>-dev</c> に渡す llama-server のデバイス名(<c>Vulkan0</c> など。<see cref="LlamaServerDevices.Choose"/> が決める)。null なら付けない(GPU を一意に決められなかったとき)。</param>
 internal sealed record LlamaServerLaunch(
     string ExePath,
     string GgufPath,
@@ -47,7 +103,8 @@ internal sealed record LlamaServerLaunch(
     TimeSpan HealthTimeout,
     int MaxPortAttempts = 3,
     IReadOnlyDictionary<string, string>? Environment = null,
-    TimeSpan? OutputDrainTimeout = null)
+    TimeSpan? OutputDrainTimeout = null,
+    string? DeviceName = null)
 {
     public static readonly TimeSpan DefaultHealthTimeout = TimeSpan.FromSeconds(300);
 
@@ -82,7 +139,10 @@ internal static class LlamaServerArguments
             "-np", "1",
             "-cram", "0",
             "--no-mmproj-offload",
+            // 1 つの GPU だけを使う(複数の GPU があっても、層を分けない)。-dev は、その GPU を名前で指す(一意に決まったときだけ)
+            "-sm", "none",
         };
+        if (!string.IsNullOrWhiteSpace(l.DeviceName)) { args.Add("-dev"); args.Add(l.DeviceName); }
         if (l.ImageMinTokens is { } min) { args.Add("--image-min-tokens"); args.Add(min.ToString(CultureInfo.InvariantCulture)); }
         if (l.ImageMaxTokens is { } max) { args.Add("--image-max-tokens"); args.Add(max.ToString(CultureInfo.InvariantCulture)); }
         if (!string.IsNullOrEmpty(l.ChatTemplateKwargs)) { args.Add("--chat-template-kwargs"); args.Add(l.ChatTemplateKwargs); }
@@ -122,7 +182,7 @@ internal sealed class LlamaServer : IAsyncDisposable
     private readonly Queue<string> _tail = new();
     private Task? _stopTask;
     private readonly object _stopGate = new();
-    private volatile bool _cudaInitFailed;
+    private volatile bool _noUsableGpu;
 
     // 異常な終わりの記録(ADR 0053)。Windows のエラー報告を止めている(WindowsErrorReporting)ので、落ちた子の情報はアプリのログにしか残らない
     private readonly Queue<string> _errTail = new();                       // 標準エラーだけの末尾(_logGate で守る)
@@ -282,7 +342,7 @@ internal sealed class LlamaServer : IAsyncDisposable
             {
                 // /health の前にプロセスが終わった: ポートの競合の可能性があるので、別のポートでやり直す
                 await server.StopAsync().ConfigureAwait(false);
-                last = new LlamaServerException(e.Message);
+                last = new LlamaServerException(e.Message, LlamaServerFailureKind.ExitedAtStart);
                 log.Warning($"llama-server が起動中に終わった(試行 {attempt.ToString(CultureInfo.InvariantCulture)} / {launch.MaxPortAttempts.ToString(CultureInfo.InvariantCulture)}、ポート {port.ToString(CultureInfo.InvariantCulture)}): {e.Message}");
             }
             catch (Exception)
@@ -373,8 +433,8 @@ internal sealed class LlamaServer : IAsyncDisposable
                 while (_errTail.Count > ChildExitReport.TailLines) _errTail.Dequeue();
             }
         }
-        // CUDA を初期化できないと、llama-server は CPU に落ちて動き続ける(8B のモデルを CPU で回すと、実用にならない遅さ)。気づけるよう、出力の行を見張る
-        if (line.Contains(NativeFailure.LlamaCudaInitFailedMarker, StringComparison.Ordinal)) _cudaInitFailed = true;
+        // 使える GPU が無いと、llama-server は CPU に落ちて動き続ける(8B のモデルを CPU で回すと、実用にならない遅さ)。気づけるよう、出力の行を見張る
+        if (line.Contains(NativeFailure.LlamaNoUsableGpuMarker, StringComparison.Ordinal)) _noUsableGpu = true;
     }
 
     /// <summary>
@@ -442,13 +502,13 @@ internal sealed class LlamaServer : IAsyncDisposable
     }
 
     /// <summary>
-    /// CUDA を初期化できなかった起動を、失敗にする(呼び出し側が kill する)。CPU に落ちて起動を続けても、画像側(GPU の CPU 落ちを失敗にしている)と同じく、黙って遅くならない。
+    /// 使える GPU を見つけられなかった起動を、失敗にする(呼び出し側が kill する)。CPU に落ちて起動を続けても、画像側(GPU の CPU 落ちを失敗にしている)と同じく、黙って遅くならない。
     /// </summary>
-    private void ThrowIfCudaInitFailed()
+    private void ThrowIfNoUsableGpu()
     {
-        if (!_cudaInitFailed) return;
-        _log.Warning($"llama-server が CUDA を初期化できなかった(CPU では動かさず、失敗にする)。ログ: {LogPath}");
-        throw new LlamaServerException(NativeFailure.VlmGpuUnavailableMessage);
+        if (!_noUsableGpu) return;
+        _log.Warning($"llama-server が使える GPU を見つけられなかった(CPU では動かさず、失敗にする)。ログ: {LogPath}");
+        throw new LlamaServerException(NativeFailure.VlmGpuUnavailableMessage, LlamaServerFailureKind.NoUsableGpu);
     }
 
     private async Task WaitHealthyAsync(TimeSpan timeout, CancellationToken ct)
@@ -458,7 +518,7 @@ internal sealed class LlamaServer : IAsyncDisposable
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            ThrowIfCudaInitFailed();
+            ThrowIfNoUsableGpu();
             if (HasExited)
             {
                 if (ExitCode == NativeFailure.StatusDllNotFound)
@@ -466,7 +526,7 @@ internal sealed class LlamaServer : IAsyncDisposable
                     // DLL を読めずに終わる(何も出力しない)。ポートの競合ではないので、やり直さない(EarlyExitException にしない)
                     _log.Warning($"llama-server が DLL を読めずに終了した(終了コード {NativeFailure.ExitCodeText(NativeFailure.StatusDllNotFound)})。{ExePath}");
                     string? exeDirectory = Path.GetDirectoryName(ExePath);
-                    throw new LlamaServerException(NativeFailure.LlamaServerFilesMissingMessage(NativeFailure.StatusDllNotFound, NativeFailure.MissingFiles(exeDirectory)));
+                    throw new LlamaServerException(NativeFailure.LlamaServerFilesMissingMessage(NativeFailure.StatusDllNotFound, NativeFailure.MissingFiles(exeDirectory)), LlamaServerFailureKind.FilesMissing);
                 }
                 string tail = await LogTailAfterExitAsync().ConfigureAwait(false);   // 終了の直前の出力(失敗の理由)をログの末尾に入れてから、メッセージを作る(読み切れなければ、その旨の一行つき)
                 throw new EarlyExitException($"llama-server が起動中に終了した(終了コード {ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "?"})。直近のログ:\n{tail}");
@@ -477,12 +537,12 @@ internal sealed class LlamaServer : IAsyncDisposable
                 int code = (int)r.StatusCode;
                 if (code == 200)
                 {
-                    ThrowIfCudaInitFailed();   // 読み込みの途中で見つけていなければ、ここで(CPU で動いてしまったものを、使わせない)
+                    ThrowIfNoUsableGpu();   // 読み込みの途中で見つけていなければ、ここで(CPU で動いてしまったものを、使わせない)
                     return;
                 }
                 if (code != 503)
                 {
-                    throw new LlamaServerException($"/health が想定外の HTTP {code.ToString(CultureInfo.InvariantCulture)} を返した(200 = 準備完了、503 = 読み込み中 以外)。直近のログ:\n{LogTail()}");
+                    throw new LlamaServerException($"/health が想定外の HTTP {code.ToString(CultureInfo.InvariantCulture)} を返した(200 = 準備完了、503 = 読み込み中 以外)。直近のログ:\n{LogTail()}", LlamaServerFailureKind.UnexpectedHealth);
                 }
                 last = "HTTP 503(読み込み中)";
             }
@@ -491,7 +551,7 @@ internal sealed class LlamaServer : IAsyncDisposable
 
             if (sw.Elapsed > timeout)
             {
-                throw new LlamaServerException($"/health が {timeout.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} 秒以内に 200 にならなかった。最後の状態: {last}。直近のログ:\n{LogTail()}");
+                throw new LlamaServerException($"/health が {timeout.TotalSeconds.ToString("0", CultureInfo.InvariantCulture)} 秒以内に 200 にならなかった。最後の状態: {last}。直近のログ:\n{LogTail()}", LlamaServerFailureKind.HealthTimeout);
             }
             await Task.Delay(HealthPoll, ct).ConfigureAwait(false);
         }

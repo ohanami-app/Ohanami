@@ -28,7 +28,6 @@
   </ItemGroup>
 
   <Import Project="..\..\build\OhanamiDirectML.targets" />
-  <Import Project="..\..\build\OhanamiCudaRuntime.targets" />
   <Import Project="..\..\build\OhanamiVcRuntime.targets" />
 
 </Project>

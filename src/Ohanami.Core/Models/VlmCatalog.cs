@@ -47,14 +47,13 @@ internal static class VlmCatalog
 
     /// <summary>
     /// <c>--image-max-tokens</c> の値。**確定**(ADR 0025): 開発者の手元の 1030 枚の画像トークンの最大は 2720(= usage.prompt_tokens の最大 3256 −
-    /// 文章のトークン数 536)で、これ以上なので手元のどの画像にも効かない。4K(3840×2160)の画像は、画像トークン 3476・1 枚約 100 秒・VRAM はプロセス分 6,122MiB
-    /// (足切り 6,656MiB の内側。ADR 0019)。model_id に入るので、**変えると全件が要再作成になる**。
+    /// 文章のトークン数 536)で、これ以上なので手元のどの画像にも効かない。4K(3840×2160)の画像は、画像トークン 3476(VRAM の線は ADR 0057)。model_id に入るので、**変えると全件が要再作成になる**。
     /// </summary>
     public const int ImageMaxTokens = 3584;
 
     /// <summary>
-    /// llama-server の起動引数のうち、パスとポート(<c>-m</c>、<c>--mmproj</c>、<c>--host</c>、<c>--port</c>)を除いた、評価で決めた最終構成(ADR 0019)。
-    /// <c>--image-max-tokens</c> と <c>--no-webui</c> は、製品が足す(評価の構成には無い)ので、ここには入れない。起動はこれを使い、
+    /// llama-server の起動引数のうち、パスとポート(<c>-m</c>、<c>--mmproj</c>、<c>--host</c>、<c>--port</c>)を除いた、評価で決めた最終構成(ADR 0019。CUDA 版で測った)。
+    /// <c>--image-max-tokens</c> と <c>--no-webui</c>、Vulkan 版で足す <c>-sm none</c> と <c>-dev</c>(ADR 0057)は、製品が足す(評価の構成には無い)ので、ここには入れない。起動はこれを使い、
     /// 評価の出力の取り込みは、評価の run の <c>server_args</c> がこれと同じことを確かめる。
     /// </summary>
     public const string LaunchFlags = "-lm none -ngl 99 -c 8192 -np 1 -cram 0 --no-mmproj-offload";
@@ -66,7 +65,7 @@ internal static class VlmCatalog
 
     public const string LlamaServerCommit = "cd959bae9";
 
-    /// <summary>llama-server.exe(<c>runtime/llama.cpp/b12110/</c>)の SHA-256。起動時の検証で使う(ADR 0020)。</summary>
+    /// <summary>llama-server.exe(<c>runtime/llama.cpp/b12110-vulkan/</c>)の SHA-256。起動時の検証で使う(ADR 0020)。</summary>
     public const string LlamaServerExeSha256 = "00d50686815af38249d0218c91558fbd0e9093ac8c074bac86196907f4305e31";
 
     /// <summary>評価で決めた最終構成の VLM(ADR 0018)。</summary>

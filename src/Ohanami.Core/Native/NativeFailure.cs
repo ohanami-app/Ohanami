@@ -16,8 +16,8 @@ namespace Ohanami.Core.Native;
 ///   GPU の番号が一覧に無い(<c>887A0002</c>)・アダプターのハンドルが無効(<c>C0262002</c>)・デバイスが作れない(<c>887A0007</c>)などで失敗すると、
 ///   メッセージにその行(<c>dml_provider_factory.cc</c>)が入る(実機で、この 3 つの失敗を確かめた。GPU もドライバも無い環境では、まだ確かめていない)。
 ///   Run の途中の失敗(<c>ExecutionProvider.cpp</c>。デバイスの消失)は、ここでは拾わない(エンコーダが、セッションを作り直して扱う)。
-///   llama-server(VLM。CUDA の間)は、CUDA を初期化できないと CPU に落ちて動き続けるので、
-///   出力の <c>ggml_cuda_init: failed to initialize CUDA</c> の行で見分ける(<see cref="LlamaCudaInitFailedMarker"/>)。</item>
+///   llama-server(VLM。Vulkan)は、使える GPU が無いと CPU に落ちて動き続けるので、
+///   出力の <c>no usable GPU found</c> の行で見分ける(<see cref="LlamaNoUsableGpuMarker"/>)。</item>
 /// <item><b>アプリのフォルダの DLL が読めない</b>: ORT は、ネイティブの DLL が読めないと <see cref="TypeInitializationException"/> の中に <see cref="DllNotFoundException"/> が入る(外側の文では、どの DLL か分からない)。
 ///   llama-server は、DLL が読めないと、何も出さずに終了コード 0xC0000135(STATUS_DLL_NOT_FOUND)で終わる。</item>
 /// </list>
@@ -35,14 +35,13 @@ internal static class NativeFailure
         "GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (DirectML で GPU を初期化できませんでした)";
 
     /// <summary>
-    /// VLM の段(llama-server)で、CUDA を使えないときの文。llama-server が CUDA の間だけ使う(Vulkan に替えるときに置き換える)。
-    /// 特徴ベクトルを作る段の文は <see cref="GpuUnavailableMessage"/>。
+    /// VLM の段(llama-server)で、Vulkan の GPU を使えないときの文。特徴ベクトルを作る段の文は <see cref="GpuUnavailableMessage"/>。
     /// </summary>
     public const string VlmGpuUnavailableMessage =
-        "NVIDIA の GPU を使えません。NVIDIA のドライバと GPU を確かめてください (CUDA を初期化できませんでした)";
+        "GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (Vulkan で GPU を見つけられませんでした)";
 
-    /// <summary>llama-server が CUDA を初期化できなかったとき、起動の出力に出る行の一部。</summary>
-    public const string LlamaCudaInitFailedMarker = "ggml_cuda_init: failed to initialize CUDA";
+    /// <summary>llama-server が使える GPU を見つけられなかったとき、起動の標準エラーに出る行の一部(<c>warning: no usable GPU found, --gpu-layers option will be ignored</c>。そのあと CPU で動き続ける)。</summary>
+    public const string LlamaNoUsableGpuMarker = "no usable GPU found";
 
     /// <summary>ORT の DirectML EP が、セッションを作るときに D3D12 のデバイスを作れなかったときの、メッセージの一部(失敗した行のファイル名)。</summary>
     private const string OrtDmlDeviceFile = "dml_provider_factory.cc";
@@ -53,9 +52,6 @@ internal static class NativeFailure
     private const string FilesMissingAction = "アプリのファイルが足りないか、壊れています。zip を展開し直してください";
 
     private static readonly Regex QuotedName = new("'([^']+)'", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-    /// <summary>アプリのフォルダに同梱している CUDA ランタイムの DLL。llama-server(VLM)が CUDA の間だけ要る。</summary>
-    public static readonly string[] BundledCudaRuntimeFiles = ["cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll"];
 
     /// <summary>アプリのフォルダに同梱している VC++ ランタイムの DLL(ADR 0044)。</summary>
     public static readonly string[] BundledVcRuntimeFiles =
@@ -140,7 +136,7 @@ internal static class NativeFailure
     public static string ExitCodeText(int exitCode) => "0x" + exitCode.ToString("X8", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// アプリのフォルダに無いと確かめられた、必要なファイル(GPU の実行に要る DLL と、同梱の CUDA ランタイム・VC++ ランタイム)。ディレクトリが分からない・無いときは空
+    /// アプリのフォルダに無いと確かめられた、必要なファイル(GPU の実行に要る DLL と、同梱の VC++ ランタイム)。ディレクトリが分からない・無いときは空
     /// (「無い」と言い切れないので、何も言わない)。
     /// </summary>
     public static IReadOnlyList<string> MissingFiles(string? nativeDirectory)
@@ -149,6 +145,6 @@ internal static class NativeFailure
         var present = new HashSet<string>(
             Directory.EnumerateFiles(nativeDirectory, "*.dll", SearchOption.TopDirectoryOnly).Select(Path.GetFileName)!,
             StringComparer.OrdinalIgnoreCase);
-        return BundledVcRuntimeFiles.Concat(BundledCudaRuntimeFiles).Concat(NativeSelfCheck.RequiredFiles).Where(f => !present.Contains(f)).ToList();
+        return BundledVcRuntimeFiles.Concat(NativeSelfCheck.RequiredFiles).Where(f => !present.Contains(f)).ToList();
     }
 }

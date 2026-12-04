@@ -1,9 +1,11 @@
 <Project>
 
+  <Import Project="$(MSBuildThisFileDirectory)OhanamiRuntimeDir.props" Condition="'$(OhanamiLlamaDir)' == ''" />
+
   <!--
     Visual C++ ランタイムの DLL(5 つ)を exe の隣にコピーする。ORT(onnxruntime*.dll)と llama-server の一式が、これを使う
-    (docs/adr/0044-vc-runtime-bundled-app-local.md)。build/OhanamiCudaRuntime.targets の後に取り込む(OhanamiRuntimeDir をそちらで決める)。
-    CUDA の実行時の DLL と同じ置き方(平らに、exe の隣。開発のビルドも配布も同じ)。リポジトリ外の runtime/ (git 管理外)から名前を 1 つずつ指定してコピーし、
+    (docs/adr/0044-vc-runtime-bundled-app-local.md)。runtime/ の場所(OhanamiRuntimeDir)は build/OhanamiRuntimeDir.props で決まる。
+    置き方は平ら(exe の隣。開発のビルドも配布も同じ)。リポジトリ外の runtime/ (git 管理外)から名前を 1 つずつ指定してコピーし、
     コピー元が 1 つでも無ければビルドを失敗させる。ワイルドカードは使わない。
 
     DLL は、Visual Studio の再配布ファイル(VC\Redist\MSVC\<版>\x64\Microsoft.VC143.CRT\)を、変更せずに置く。置き場の版のディレクトリ名は OhanamiVcVersionDir で変えられる

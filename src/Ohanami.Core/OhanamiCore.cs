@@ -7,6 +7,7 @@ using Ohanami.Core.Data;
 using Ohanami.Core.Embedding;
 using Ohanami.Core.Embedding.Child;
 using Ohanami.Core.FullText;
+using Ohanami.Core.Gpu;
 using Ohanami.Core.Indexing;
 using Ohanami.Core.Models;
 using Ohanami.Core.Native;
@@ -37,7 +38,7 @@ public sealed record CoreOptions(
     bool WatchFolders = true);
 
 /// <summary>
-/// VLM の場所。<paramref name="LlamaServerPath"/> は llama-server.exe(開発中は repo の <c>runtime/llama.cpp/b12110/llama-server.exe</c>)、
+/// VLM の場所。<paramref name="LlamaServerPath"/> は llama-server.exe(開発中は repo の <c>runtime/llama.cpp/b12110-vulkan/llama-server.exe</c>)、
 /// <paramref name="ModelDirectory"/> は GGUF と mmproj のあるディレクトリ(開発中は <c>models/Qwen3-VL-8B-Instruct-GGUF</c>)。
 /// 検証と起動は、最初に VLM のジョブが必要になったとき(<c>VlmRunner</c> の実行の頭)に行う(検索だけのとき、6GB を読まない)。
 /// </summary>
@@ -47,7 +48,7 @@ public sealed record VlmOptions(string LlamaServerPath, string ModelDirectory)
     public const string ModelDirectoryName = VlmCatalog.DirectoryName;
 
     /// <summary>llama-server のビルドのディレクトリ名(<c>runtime/llama.cpp/&lt;この名前&gt;/llama-server.exe</c>)。</summary>
-    public const string RuntimeBuildDirectoryName = "b12110";
+    public const string RuntimeBuildDirectoryName = "b12110-vulkan";
 }
 
 public enum CorePhase { Starting, Ready, Failed }
@@ -174,8 +175,11 @@ public sealed class OhanamiCore : IAsyncDisposable
             string dbDirectory = Path.GetDirectoryName(Path.GetFullPath(options.DatabasePath))!;
             _vlmGuard = new ChildProcessGuard(Path.Combine(dbDirectory, "llama-server.pid"), options.Log);
             var captions = new CaptionStore(db, _ftsIndex);
+            // VLM の GPU は、画像の埋め込みの子(Ohanami.Embedder.exe --list-gpu)に選ばせる(DirectML の DLL を親に読み込ませない。ADR 0056)。VRAM の線は VLM の線
+            string embedderExe = Path.Combine(options.NativeDirectory, EmbedChildLaunch.ExeName);
             runners.Add(new VlmRunner(db, VlmCatalog.Current, VlmCatalog.Name, VlmRunnerSettings.ForProduct(vlm, Path.Combine(dbDirectory, "logs")),
-                _vlmGuard, new VlmVerifier(), captions, time, options.Log, _power));
+                _vlmGuard, new VlmVerifier(), captions, time, options.Log,
+                ct => GpuListClient.InspectAsync(embedderExe, GpuSelector.MinimumDedicatedMiB, GpuListClient.DefaultTimeout, ct), _power));
         }
         Indexer = new Indexer(db, scanner, runners, time, RuntimeInfo.AppVersion(), options.Log,
             purger: new MissingImagePurger(db, _ftsIndex, hashes => { foreach (string hash in hashes) _vectors.Remove(hash); }));

@@ -17,7 +17,7 @@ namespace Ohanami.Core.Tests;
 /// GPU の画像エンコーダ(Category=Gpu)。環境変数 OHANAMI_GPU_TESTS=1 のときだけ動く手元専用のテスト(CI は無い。GPU が空いているときに手で実行する)。
 /// 実行の仕方:
 /// <code>
-/// $env:OHANAMI_GPU_TESTS = '1'     # ビルドでも効く(テストの exe の隣に CUDA の実行時の DLL をコピーする。build/OhanamiCudaRuntime.targets。DirectML.dll は、このフラグに関わらず置かれる)
+/// $env:OHANAMI_GPU_TESTS = '1'     # ビルドでも効く(テストの exe の隣に VC++ ランタイムの DLL をコピーする。build/OhanamiVcRuntime.targets。DirectML.dll は、このフラグに関わらず置かれる)
 /// $env:OHANAMI_MODELS_DIR = ...    # worktree など models/ が無い場所のとき
 /// $env:OHANAMI_RUNTIME_DIR = ...   # worktree など runtime/ が無い場所のとき
 /// dotnet test --project tests/Ohanami.Core.Tests --filter-trait "Category=Gpu"

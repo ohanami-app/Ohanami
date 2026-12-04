@@ -10,8 +10,11 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Ohanami.Core.Captions;
 using Ohanami.Core.Data;
+using Ohanami.Core.Embedding.Child;
+using Ohanami.Core.Gpu;
 using Ohanami.Core.Indexing;
 using Ohanami.Core.Models;
+using Ohanami.Core.Native;
 using Ohanami.Core.Power;
 
 namespace Ohanami.Core.Vlm;
@@ -30,6 +33,7 @@ namespace Ohanami.Core.Vlm;
 /// <param name="RequestTimeout">1 リクエストの上限(これを超えたら llama-server の異常として、kill → 起動し直す)。</param>
 /// <param name="ServerEnvironment">子に足す環境変数(テストで偽サーバの動きを指定する)。</param>
 /// <param name="VersionTimeout"><c>--version</c> の上限。null なら 60 秒。</param>
+/// <param name="DevicesTimeout"><c>--list-devices</c> の上限。null なら <see cref="LlamaServerDevices.DefaultTimeout"/>(30 秒)。</param>
 internal sealed record VlmRunnerSettings(
     string ServerExePath,
     string ModelDirectory,
@@ -40,7 +44,8 @@ internal sealed record VlmRunnerSettings(
     TimeSpan HealthTimeout,
     TimeSpan RequestTimeout,
     IReadOnlyDictionary<string, string>? ServerEnvironment = null,
-    TimeSpan? VersionTimeout = null)
+    TimeSpan? VersionTimeout = null,
+    TimeSpan? DevicesTimeout = null)
 {
     /// <summary>製品の値(<see cref="VlmCatalog"/> の定数。起動待ち・リクエストのタイムアウトは、どちらも 300 秒。それぞれ ADR 0019・0025)。</summary>
     public static VlmRunnerSettings ForProduct(VlmOptions options, string logDirectory) => new(
@@ -53,21 +58,27 @@ internal sealed record VlmRunnerSettings(
 /// VLM(Qwen3-VL。画像 1 枚の ocr・説明文・tags)のジョブ(ADR 0027、0028)。<see cref="JobRunner"/> の契約で、<see cref="Indexer"/> が動かす。
 /// <list type="number">
 /// <item><b>起動</b>(<see cref="RunAsync"/> の頭。Core を開くときには何も検証・起動しない): GGUF・mmproj・llama-server.exe の検証(<see cref="VlmVerifier"/>。同じプロセスの中で 2 回目以降は省略)
-/// → models への登録 → llama-server の起動(<see cref="LlamaServer"/>。ジョブオブジェクトと pid ファイルに登録される)→ <c>runs</c> の行(<see cref="RunRecorder.StartAsync"/>。
-/// <b>サーバが health になったあと・最初の書き込みの前</b>。runtime_json にビルド・引数・pid・ポート)。</item>
+/// → models への登録 → <b>GPU を選ぶ</b>(注入された関数。VRAM の線に届かない・選べないときは <see cref="NativeRuntimeException"/>。実行の頭の 1 回だけ)
+/// → <c>--list-devices</c> で GPU の名前を llama-server のデバイスに結びつける(<see cref="LlamaServerDevices"/>。起動のたびに取り直す)
+/// → llama-server の起動(<see cref="LlamaServer"/>。ジョブオブジェクトと pid ファイルに登録される)→ <c>runs</c> の行(<see cref="RunRecorder.StartAsync"/>。
+/// <b>サーバが health になったあと・最初の書き込みの前</b>。runtime_json に方式・GPU・ビルド・引数・pid・ポート・GPU の指定)。
+/// 実行の頭の最初の起動は、下の「サーバの異常」の外: 失敗したら、数えずに止める。</item>
 /// <item><b>待ち行列は毎回 DB から</b>: 現存するパスがあり、stage_status('caption')の行が無い画像を、<b>新しい順</b>(現存するパスの mtime の最大の降順、同じなら hash)に 64 件ずつ。
 /// 処理した画像は条件から外れるのでオフセットは使わない。<b>この実行で飛ばした画像の hash の集合</b>を持ち、次の問い合わせから除く(ファイルを開けない画像は記録しないので、除かないと同じ 64 件を取り続けて止まらない)。</item>
 /// <item><b>画像 1 枚ごと</b>: 境目(次の 1 枚を取る前)で <c>ct</c> と <c>shouldYield</c> を見る(1 枚の途中では shouldYield を見ない=今の 1 枚は確定させる)。<c>ct</c> が処理中に切れたら
 /// HTTP を中断して Cancelled(その 1 枚は未処理のまま。stage_status を書かない)。ファイルは読んだバイト列の SHA-256 を DB のハッシュと照合して使う(違えば次のパス。使えるパスが無ければ飛ばす)。
 /// 結果は 1 トランザクションで確定する(<see cref="CaptionStore"/>)。</item>
-/// <item><b>サーバの異常</b>(<see cref="VlmOutcome.ServerFailure"/>): llama-server を kill → 起動し直し → <b>同じ画像をやり直す</b>。同じ画像で 2 回続けて起きたら、その画像を failed
-/// (error = <c>llama-server が異常終了した</c>)にして先へ進む(その画像が原因でサーバを落とす場合に、無限に再起動しない)。再起動そのものが失敗したら致命的(例外 = Run が Failed)。
-/// <b>この「サーバの異常で failed」が <see cref="MaxConsecutiveServerFailedImages"/>(3)枚続いたら</b>、原因は環境(GPU が他で使われている・ドライバ・VRAM 不足)とみて、<see cref="LlamaServerException"/> で止める
-/// (全画像を failed にし続けない)。成功、またはサーバが答えた失敗(画像の失敗)で 0 に戻る。
-/// スリープからの復帰(<see cref="PowerEvents"/>)で「疑わしい」の印が付いたら、次の画像の前に <c>/health</c> を確かめ、失敗なら kill → 起動し直す。画像の前にサーバが終わっていたときも同じ。</item>
+/// <item><b>サーバの異常のあとの待ちとやり直し</b>(<see cref="EmbedRunner"/> と同じ骨組み。<see cref="EmbedBackoff"/>。ADR 0026): 1 枚ごとに、先に、サーバがいなければ起こす
+/// (起こせなければ、異常を 1 つ数える)。要求を送る(失敗 = <see cref="VlmOutcome.ServerFailure"/> は、異常を 1 つ数える)。
+/// 1 つ目の異常: kill → 長く待つ → 同じ画像をやり直す。2 つ目の異常: kill → 短く待つ → その画像を failed
+/// (error = <c>llama-server が異常終了した</c>)にして、次の画像の起こすところから始める。<b>failed にした画像が <see cref="EmbedBackoff.MaxConsecutiveFailedImages"/> 枚続いたら</b>、
+/// 原因は環境(GPU が他で使われている・ドライバ・VRAM 不足)とみて、<see cref="LlamaServerException"/> で止める(全画像を failed にし続けない)。成功、またはサーバが答えた失敗(画像の失敗)で 0 に戻る。
+/// 数える起動の失敗は <see cref="LlamaServerFailureKinds.IsCounted"/> の許可の列挙だけ。それ以外(ファイルが無い・古い版のファイルが混ざっている・GPU を選べない・検証の不一致など)は、待っても直らないので、数えずにすぐ止める。
+/// 起こし直しが成功する限り、異常には数えない。待っている間、エンジンの状態は <see cref="EnginePhase.Recovering"/>。待ちは、一時停止・停止で切れる(その 1 枚は未処理のまま)。
+/// スリープからの復帰(<see cref="PowerEvents"/>)で「疑わしい」の印が付いたら、次の画像の前に <c>/health</c> を確かめ、失敗なら kill → 起動し直す(異常には数えない)。画像の前にサーバが終わっていたときも同じ。</item>
 /// <item><see cref="ReleaseAsync"/>: llama-server を kill する(VRAM 8GB に llama-server と ORT は同時に載らない。埋め込みへ切り替える前・一時停止・終了)。再開は新しい <c>runs</c> の行になる。</item>
 /// </list>
-/// 致命的: 検証の不一致(<see cref="ModelMismatchException"/>)、起動の失敗(<see cref="LlamaServerException"/>)、設定の誤り(<see cref="VlmProtocolException"/>)、想定外の例外。
+/// 致命的: 検証の不一致(<see cref="ModelMismatchException"/>)、実行の頭の起動の失敗と、数えない種類の起動の失敗(<see cref="LlamaServerException"/>)、GPU を選べない(<see cref="NativeRuntimeException"/>)、設定の誤り(<see cref="VlmProtocolException"/>)、想定外の例外。
 /// </summary>
 internal sealed class VlmRunner : JobRunner
 {
@@ -76,9 +87,6 @@ internal sealed class VlmRunner : JobRunner
     /// 8 枚なら最大約 1.6 分(64 枚だと最大約 13 分)。待ちの問い合わせは軽い。ADR 0027。
     /// </summary>
     private const int ChunkSize = 8;
-
-    /// <summary>サーバの異常で failed になった画像が、この枚数だけ続いたら、画像のせいではなく環境の異常とみて、ジョブを止める(<see cref="LlamaServerException"/>)。</summary>
-    internal const int MaxConsecutiveServerFailedImages = 3;
 
     private readonly OhanamiDatabase _db;
     private readonly VlmSpec _spec;
@@ -90,17 +98,22 @@ internal sealed class VlmRunner : JobRunner
     private readonly TimeProvider _time;
     private readonly ICoreLog _log;
     private readonly IReadOnlyDictionary<Stage, string> _currentModelIds;
+    private readonly Func<CancellationToken, Task<GpuInspection>> _inspectGpu;
+    private readonly EmbedBackoff _backoff;
     private readonly Dictionary<string, string> _skipped = new(StringComparer.Ordinal);   // この実行で飛ばした画像の hash → 理由(ReleaseAsync で消える)
 
     private LlamaServer? _server;
     private VlmClient? _client;
     private LlamaServerVersion? _version;
     private bool _registered;
-    private int _consecutiveServerFailedImages;   // サーバの異常で failed にした画像が続いた枚数。成功・サーバの答えがあった失敗・ReleaseAsync で 0 に戻る
+    private SelectedGpu? _gpu;                    // 実行の頭に選んだ GPU(起こし直しでは選び直さない。ReleaseAsync で消える)
+    private LlamaDeviceMatch? _headMatch;         // 実行の頭の、GPU の名前の照合の結果(起こし直しで、同じ GPU か確かめる元)
+    private int _consecutiveFailedImages;         // サーバの異常で failed にした画像が続いた枚数。成功・サーバの答えがあった失敗・ReleaseAsync で 0 に戻る
 
     public VlmRunner(
         OhanamiDatabase db, VlmSpec spec, string modelName, VlmRunnerSettings settings, ChildProcessGuard guard, VlmVerifier verifier,
-        CaptionStore captions, TimeProvider time, ICoreLog log, PowerEvents? power = null)
+        CaptionStore captions, TimeProvider time, ICoreLog log, Func<CancellationToken, Task<GpuInspection>> inspectGpu,
+        PowerEvents? power = null, EmbedBackoff? backoff = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(spec);
@@ -111,6 +124,7 @@ internal sealed class VlmRunner : JobRunner
         ArgumentNullException.ThrowIfNull(captions);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(log);
+        ArgumentNullException.ThrowIfNull(inspectGpu);
         _db = db;
         _spec = spec;
         _modelName = modelName;
@@ -120,6 +134,8 @@ internal sealed class VlmRunner : JobRunner
         _captions = captions;
         _time = time;
         _log = log;
+        _inspectGpu = inspectGpu;
+        _backoff = (backoff ?? EmbedBackoff.Default).Validated();
         _currentModelIds = new Dictionary<Stage, string> { [Stage.Ocr] = spec.ModelId, [Stage.Caption] = spec.ModelId };
         if (power is not null) power.Resumed += OnResumed;
     }
@@ -187,7 +203,9 @@ internal sealed class VlmRunner : JobRunner
         _server = null;
         _client = null;
         _skipped.Clear();
-        _consecutiveServerFailedImages = 0;
+        _consecutiveFailedImages = 0;
+        _gpu = null;
+        _headMatch = null;
         client?.Dispose();
         if (server is not null)
         {
@@ -203,10 +221,14 @@ internal sealed class VlmRunner : JobRunner
     {
         if (_server is { HasExited: false }) return;
         if (_server is not null) await DiscardServerAsync().ConfigureAwait(false);
-        await StartServerAsync(run, ct).ConfigureAwait(false);
+        await StartServerAsync(run, head: true, ct).ConfigureAwait(false);
     }
 
-    private async Task StartServerAsync(RunRecorder run, CancellationToken ct)
+    /// <summary>
+    /// 検証 → (<paramref name="head"/> なら GPU を選ぶ)→ <c>--list-devices</c> → 起動。<paramref name="head"/> は実行の頭の起動(GPU を選び、<c>runs</c> の行を書く)。
+    /// 起こし直しは、頭で選んだ GPU のまま、<c>--list-devices</c> を取り直して、同じ GPU を指せるか確かめる。
+    /// </summary>
+    private async Task StartServerAsync(RunRecorder run, bool head, CancellationToken ct)
     {
         run.ReportEngine(new EngineStatus(EnginePhase.Checking, null, null));
         await _verifier.VerifyModelAsync(_settings.ModelDirectory, _spec, ct).ConfigureAwait(false);
@@ -214,12 +236,33 @@ internal sealed class VlmRunner : JobRunner
             _settings.ServerExePath, _settings.ExpectedExeSha256, _settings.ExpectedBuild, _settings.ExpectedCommit, ct, _settings.VersionTimeout).ConfigureAwait(false);
         await EnsureModelRegisteredAsync(ct).ConfigureAwait(false);
 
+        if (head)
+        {
+            _gpu = null;
+            _headMatch = null;
+            _gpu = await SelectGpuAsync(ct).ConfigureAwait(false);
+        }
+        SelectedGpu gpu = _gpu ?? throw new InvalidOperationException("実行の頭で GPU を選んでいない(起こし直しの前に、頭の起動がある)");
+
+        IReadOnlyList<LlamaDevice> devices = await LlamaServerDevices.ListAsync(
+            _settings.ServerExePath, _settings.ServerEnvironment, _settings.DevicesTimeout ?? LlamaServerDevices.DefaultTimeout, ct).ConfigureAwait(false);
+        LlamaDeviceChoice choice = LlamaServerDevices.Choose(devices, gpu.Name, head ? null : _headMatch);
+        if (head)
+        {
+            _headMatch = choice.Match;
+            if (choice.Match != LlamaDeviceMatch.Exact)
+            {
+                // 名前が合わないまま続ける(-sm none で 1 つの GPU だけを使う。-dev なし)。どの GPU が使われるかは llama-server の既定に任せる
+                _log.Warning($"選んだ GPU「{gpu.Name}」を、llama-server のデバイスに一意に結びつけられない({(choice.Match == LlamaDeviceMatch.None ? "名前が一致するものが無い" : "名前が一致するものが複数ある")})。-dev なしで起動する。GPU の一覧: {string.Join(" / ", choice.Lines)}");
+            }
+        }
+
         var launch = new LlamaServerLaunch(
             _settings.ServerExePath,
             Path.Combine(_settings.ModelDirectory, _spec.Gguf.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
             Path.Combine(_settings.ModelDirectory, _spec.Mmproj.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
             _spec.ImageMinTokens, _spec.ImageMaxTokens, string.IsNullOrEmpty(_spec.ChatTemplateKwargs) ? null : _spec.ChatTemplateKwargs,
-            _settings.LogDirectory, _settings.HealthTimeout, Environment: _settings.ServerEnvironment);
+            _settings.LogDirectory, _settings.HealthTimeout, Environment: _settings.ServerEnvironment, DeviceName: choice.DeviceArg);
         LlamaServer server = await LlamaServer.StartAsync(launch, _guard, _log, ct).ConfigureAwait(false);
         _server = server;
         _client = new VlmClient(server.BaseUri, _settings.RequestTimeout);
@@ -229,8 +272,9 @@ internal sealed class VlmRunner : JobRunner
         {
             // runs の行: サーバが health になったあと・最初の書き込みの前
             string runtime = RuntimeInfo.VlmRuntimeJson(
-                "llama-server", _version.Text, _version.Build, _version.Commit, server.ExePath, _settings.ExpectedExeSha256,
-                server.Arguments, server.ProcessId, server.Port, _spec.Gguf.RelativePath, _spec.Mmproj.RelativePath, _spec.ImageMaxTokens);
+                "llama-server", gpu, _version.Text, _version.Build, _version.Commit, server.ExePath, _settings.ExpectedExeSha256,
+                server.Arguments, server.ProcessId, server.Port, choice.DeviceArg, choice.Match.ToString().ToLowerInvariant(), choice.Lines,
+                _spec.Gguf.RelativePath, _spec.Mmproj.RelativePath, _spec.ImageMaxTokens);
             await run.StartAsync(runtime, ct).ConfigureAwait(false);
         }
     }
@@ -242,6 +286,35 @@ internal sealed class VlmRunner : JobRunner
         if (registration.Outcome == RegistrationOutcome.Updated)
             _log.Info($"models の記録を更新した(model_id は同じ): {string.Join(" / ", registration.Changes)}");
         _registered = true;
+    }
+
+    /// <summary>
+    /// 実行の頭に、GPU を選ぶ(注入された関数。VRAM の線は関数の側が持つ)。選べなかった(線に届かない・実体のある GPU が無い・一覧を読めない)ときは、
+    /// 待っても直らないので、<see cref="LlamaServerException"/> でなく <see cref="NativeRuntimeException"/>(<see cref="NativeFailureKind.GpuUnavailable"/>。文は <see cref="GpuSelection.Message"/>)で止める。
+    /// 画像の埋め込みの側(<c>Siglip2ImageEncoder.SelectGpu</c>)と同じ。
+    /// </summary>
+    private async Task<SelectedGpu> SelectGpuAsync(CancellationToken ct)
+    {
+        GpuInspection inspection;
+        try
+        {
+            inspection = await _inspectGpu(ct).ConfigureAwait(false);
+        }
+        catch (EmbedAnomalyException e)
+        {
+            // GPU の一覧を取る子が起動できない・答えない: 待っても直るとは言えないので、数えずに止める
+            _log.Warning("GPU の一覧を取れなかった: " + e.Message);
+            throw new NativeRuntimeException(GpuSelectionMessages.EnumerationFailed("GPU の一覧を取る子が答えなかった"), e, NativeFailureKind.GpuUnavailable);
+        }
+        foreach (string line in inspection.AdapterLines) _log.Info(line);
+        GpuSelection selection = inspection.Selection;
+        if (selection.Gpu is not { } gpu)
+        {
+            _log.Warning($"GPU を選べなかった({selection.Failure}): {selection.Message}");
+            throw new NativeRuntimeException(selection.Message, selection.Error ?? new InvalidOperationException(selection.Failure.ToString()), NativeFailureKind.GpuUnavailable);
+        }
+        _log.Info($"VLM に使う GPU: {gpu}");
+        return gpu;
     }
 
     /// <summary>いまのサーバとクライアントを捨てる(kill)。</summary>
@@ -260,14 +333,22 @@ internal sealed class VlmRunner : JobRunner
     {
         _log.Warning("llama-server を kill して起動し直す: " + reason);
         await DiscardServerAsync().ConfigureAwait(false);
-        await StartServerAsync(run, ct).ConfigureAwait(false);
+        await StartServerAsync(run, head: false, ct).ConfigureAwait(false);
     }
 
-    /// <summary>画像の前: サーバが終わっていたら起動し直す。「疑わしい」(スリープからの復帰)なら <c>/health</c> を確かめ、失敗なら起動し直す。</summary>
+    /// <summary>
+    /// 画像の前: サーバがいなければ起こす(異常のあとの待ちを終えたあとは、サーバを捨ててある)。終わっていたら起動し直す。
+    /// 「疑わしい」(スリープからの復帰)なら <c>/health</c> を確かめ、失敗なら起動し直す。起こせなければ、数える種類の失敗は <see cref="ProcessAsync"/> が異常として扱う。
+    /// </summary>
     private async Task EnsureHealthyAsync(RunRecorder run, CancellationToken ct)
     {
         LlamaServer? server = _server;
-        if (server is null || server.HasExited)
+        if (server is null)
+        {
+            await StartServerAsync(run, head: false, ct).ConfigureAwait(false);
+            return;
+        }
+        if (server.HasExited)
         {
             await RestartServerAsync(run, "画像の前にサーバが終わっていた", ct).ConfigureAwait(false);
             return;
@@ -333,15 +414,6 @@ internal sealed class VlmRunner : JobRunner
 
     private async Task<RunEnd?> ProcessAsync(QueueItem item, RunRecorder run, CancellationToken ct)
     {
-        try
-        {
-            await EnsureHealthyAsync(run, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            return RunEnd.Cancelled;
-        }
-
         (byte[]? bytes, string? usedPath, string? problem) = ReadVerified(item);
         if (bytes is null)
         {
@@ -353,74 +425,126 @@ internal sealed class VlmRunner : JobRunner
         }
         run.ReportCurrent(usedPath);
 
+        // サーバの異常の数え方(クラスの説明)。1 つ目の異常: kill → 長く待つ → 同じ画像をやり直す。2 つ目の異常: kill → 短く待つ → この画像を failed にする。
+        int abnormal = 0;
         var serverFailures = new List<string>();
+        string settingsJson = "{}";
         while (true)
         {
-            VlmResult result;
-            LlamaServer requestServer = _server!;   // EnsureHealthyAsync が、起動済みであることを確かめた
-            requestServer.BeginRequest(item.Hash);   // 子が要求の途中で落ちたとき、アプリのログに、画像のハッシュと何件目かを残すため
+            string? reason = null;   // 異常の理由。null なら、サーバは答えた
+            VlmResult? result = null;
+
+            // 1. サーバがいなければ起こす。起こせなければ、数える種類の失敗だけ異常に数える(数えない失敗は、すぐ止める)
             try
             {
-                result = await _client!.CaptionAsync(bytes, item.Format, ct).ConfigureAwait(false);
+                await EnsureHealthyAsync(run, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                requestServer.EndRequest();
-                return RunEnd.Cancelled;   // その 1 枚は未処理のまま(stage_status を書かない)
+                return RunEnd.Cancelled;
             }
-            // サーバが答えたときだけ、要求を終える。サーバの異常(接続が切れた・タイムアウト)のときは、終えずに残す:
-            // 子の終了は、接続が切れたより少しあとに分かるので、そのとき「どの画像の要求の途中か」を記録に入れるため(起動し直しで、このサーバは捨てる)
-            if (result.Outcome != VlmOutcome.ServerFailure) requestServer.EndRequest();
-
-            try
+            catch (LlamaServerException e) when (LlamaServerFailureKinds.IsCounted(e.Kind))
             {
-                switch (result.Outcome)
+                reason = e.Message;
+            }
+            catch (Exception e)
+            {
+                // 待っても直らない失敗(ファイルが無い・検証の不一致・古い版のファイルが混ざっている・GPU の構成が違うなど)。数えずに止める。準備の失敗として、エンジンの状態に残す
+                run.ReportEngine(new EngineStatus(EnginePhase.Failed, e.Message, null));
+                throw;
+            }
+
+            // 2. 要求を送る。失敗(サーバの異常)は、異常に数える
+            if (reason is null)
+            {
+                LlamaServer requestServer = _server!;   // EnsureHealthyAsync が、起動済みであることを確かめた
+                requestServer.BeginRequest(item.Hash);   // 子が要求の途中で落ちたとき、アプリのログに、画像のハッシュと何件目かを残すため
+                try
                 {
-                    case VlmOutcome.Ok:
-                        await SaveSuccessAsync(run, item.Hash, result, ct).ConfigureAwait(false);
-                        _consecutiveServerFailedImages = 0;
-                        run.ReportCompleted();
-                        return null;
-
-                    case VlmOutcome.Failed:
-                        _log.Warning($"{usedPath}: VLM が失敗した: {result.Error}");
-                        await _captions.SaveFailureAsync(run.RunId, item.Hash, _spec.ModelId, result.Error ?? "失敗", result.SettingsJson, _time.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
-                        _consecutiveServerFailedImages = 0;   // サーバは答えた(画像の失敗であって、サーバの異常ではない)
-                        run.ReportCompleted(failed: true);
-                        return null;
-
-                    default:
-                        serverFailures.Add(result.Error ?? "(理由なし)");
-                        // kill → 起動し直し(失敗したら致命的)。同じ画像を、1 回だけやり直す
-                        await RestartServerAsync(run, $"{usedPath}: {result.Error}", ct).ConfigureAwait(false);
-                        if (serverFailures.Count < 2) continue;
-                        _log.Warning($"{usedPath}: 同じ画像で llama-server が 2 回続けて異常になった。この画像は failed にして先へ進む");
-                        await _captions.SaveFailureAsync(run.RunId, item.Hash, _spec.ModelId,
-                            "llama-server が異常終了した(同じ画像で 2 回続けた): " + string.Join(" / ", serverFailures),
-                            WithServerFailures(result.SettingsJson, serverFailures), _time.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
-                        run.ReportCompleted(failed: true);
-                        if (++_consecutiveServerFailedImages >= MaxConsecutiveServerFailedImages) ThrowEnvironmentFailure(run);
-                        return null;
+                    result = await _client!.CaptionAsync(bytes, item.Format, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    requestServer.EndRequest();
+                    return RunEnd.Cancelled;   // その 1 枚は未処理のまま(stage_status を書かない)
+                }
+                // サーバが答えたときだけ、要求を終える。サーバの異常(接続が切れた・タイムアウト)のときは、終えずに残す:
+                // 子の終了は、接続が切れたより少しあとに分かるので、そのとき「どの画像の要求の途中か」を記録に入れるため(起動し直しで、このサーバは捨てる)
+                if (result.Outcome != VlmOutcome.ServerFailure) requestServer.EndRequest();
+                else
+                {
+                    reason = result.Error ?? "(理由なし)";
+                    settingsJson = result.SettingsJson;
                 }
             }
+
+            if (reason is null)
+            {
+                try
+                {
+                    switch (result!.Outcome)
+                    {
+                        case VlmOutcome.Ok:
+                            await SaveSuccessAsync(run, item.Hash, result, ct).ConfigureAwait(false);
+                            _consecutiveFailedImages = 0;
+                            run.ReportCompleted();
+                            return null;
+
+                        default:   // VlmOutcome.Failed(サーバは答えた。画像の失敗であって、サーバの異常ではない)
+                            _log.Warning($"{usedPath}: VLM が失敗した: {result.Error}");
+                            await _captions.SaveFailureAsync(run.RunId, item.Hash, _spec.ModelId, result.Error ?? "失敗", result.SettingsJson, _time.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
+                            _consecutiveFailedImages = 0;
+                            run.ReportCompleted(failed: true);
+                            return null;
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return RunEnd.Cancelled;   // 索引の準備を待つ間に切れた。その 1 枚は未処理のまま
+                }
+            }
+
+            // 異常。サーバを kill して、待つ(待っている間、エンジンの状態は Recovering)
+            abnormal++;
+            serverFailures.Add(reason);
+            TimeSpan wait = abnormal == 1 ? _backoff.LongWait : _backoff.ShortWait;
+            // 「kill して起動し直す」までは、スリープの確認(tools の SleepCheckLogic)が読む文。待ちの長さは、そのあとに足す
+            _log.Warning($"llama-server を kill して起動し直す: {usedPath}: {reason}(異常 {abnormal} 回目。起動し直す前に {wait.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} 秒待つ)");
+            await DiscardServerAsync().ConfigureAwait(false);
+            run.ReportEngine(new EngineStatus(EnginePhase.Recovering, reason, null));
+            try
+            {
+                await Task.Delay(wait, _time, ct).ConfigureAwait(false);
+            }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                return RunEnd.Cancelled;   // 索引の準備を待つ間、または起動し直しの途中で切れた。その 1 枚は未処理のまま
+                return RunEnd.Cancelled;   // 待ちの途中で止められた。その 1 枚は未処理のまま(サーバは捨ててある。次の実行の頭で起こす)
             }
+            if (abnormal == 1) continue;
+
+            _log.Warning($"{usedPath}: 同じ画像で llama-server が 2 回続けて異常になった。この画像は failed にして先へ進む");
+            await _captions.SaveFailureAsync(run.RunId, item.Hash, _spec.ModelId,
+                "llama-server が異常終了した(同じ画像で 2 回続けた): " + string.Join(" / ", serverFailures),
+                WithServerFailures(settingsJson, serverFailures), _time.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
+            run.ReportCompleted(failed: true);
+            if (++_consecutiveFailedImages >= _backoff.MaxConsecutiveFailedImages) ThrowEnvironmentFailure(run);
+            run.ReportEngine(new EngineStatus(EnginePhase.Ready, null, null));   // 待ちは終わった(サーバは、次の画像の前に起こす)
+            return null;
         }
     }
 
     /// <summary>
-    /// サーバの異常で failed になった画像が <see cref="MaxConsecutiveServerFailedImages"/> 枚続いた。原因は画像でなく環境(ゲームが GPU を取った、復帰後にドライバが戻らない、
+    /// サーバの異常で failed になった画像が <see cref="EmbedBackoff.MaxConsecutiveFailedImages"/> 枚続いた。原因は画像でなく環境(ゲームが GPU を取った、復帰後にドライバが戻らない、
     /// VRAM 不足で起動のたびに落ちる)と見て、全画像を failed にし続けずに止める(Run = Failed。理由が画面に出る)。次の画像は stage_status を書かないまま残る。
     /// </summary>
     private void ThrowEnvironmentFailure(RunRecorder run)
     {
-        _consecutiveServerFailedImages = 0;
-        string message = $"llama-server が {MaxConsecutiveServerFailedImages} 枚続けて異常になった。GPU が他で使われているか、ドライバの問題かもしれない";
+        _consecutiveFailedImages = 0;
+        string message = $"llama-server が {_backoff.MaxConsecutiveFailedImages} 枚続けて異常になった。GPU が他で使われているか、ドライバの問題かもしれない";
         _log.Error(message);
         // 準備(検証・起動)の失敗ではなく、動かしている途中の打ち切り: Engine を Failed にしない(画面が「VLM の準備に失敗」と書いて、同じ文を「直近の失敗」でも出すのを避ける。
-        // 理由は例外の文 = Indexer の LastError だけで伝える)
+        // 理由は例外の文 = Indexer の LastError だけで伝える)。待っている間の Recovering は消す
+        run.ReportEngine(EngineStatus.NotCreated);
         throw new LlamaServerException(message);
     }
 
@@ -437,6 +561,9 @@ internal sealed class VlmRunner : JobRunner
     {
         JsonObject o = (JsonObject)JsonNode.Parse(settingsJson)!;
         o["server_failures"] = new JsonArray(failures.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray());
+        // 要求を 1 度も送れなかった(起動の失敗が続いた)ときは、VlmClient の記録が無い。失敗の記録の形(1 つ以上の attempts)を満たすため、起動の失敗を 1 試行として入れる
+        if (o["attempts"] is not JsonArray { Count: > 0 })
+            o["attempts"] = new JsonArray(new JsonObject { ["attempt"] = 1, ["error"] = failures[0] });
         return o.ToJsonString();
     }
 

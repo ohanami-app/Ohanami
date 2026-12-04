@@ -20,7 +20,7 @@ internal sealed record LlamaServerVersion(string Text, int Build, string Commit)
 /// <list type="bullet">
 /// <item>GGUF と mmproj: 存在・サイズ・SHA-256(ストリーム。<see cref="ModelVerifier"/> と同じ読み方。約 6GB で約 8 秒)。
 /// <b>このインスタンスの中では、(パス, サイズ, 更新日時, 期待する sha256)が同じなら再検証しない</b>(再開のたびに 8 秒を払わない。ディスクの改変の検出は、プロセスの最初の 1 回)。</item>
-/// <item>llama-server.exe: SHA-256 が定数と一致すること + <c>--version</c> の <c>build N, commit X</c> が定数と一致すること。同梱の DLL(ggml-cuda.dll など)は個別にはハッシュしない(配布物のファイルの表が見張る。ADR 0042)。</item>
+/// <item>llama-server.exe: SHA-256 が定数と一致すること + <c>--version</c> の <c>build N, commit X</c> が定数と一致すること。同梱の DLL(ggml-vulkan.dll など)は個別にはハッシュしない(配布物のファイルの表が見張る。ADR 0042)。</item>
 /// </list>
 /// 不一致・ファイル無し・読めない・<c>--version</c> が想定の形でないものは、すべて <see cref="ModelMismatchException"/>(メッセージに期待と実際)。黙って通さない。
 /// </summary>

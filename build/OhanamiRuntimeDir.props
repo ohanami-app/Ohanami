@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    runtime/ (git 管理外。同梱するバイナリの置き場)と、その中の llama.cpp のディレクトリの場所。runtime/ から DLL をコピーする targets(OhanamiVcRuntime.targets・OhanamiLlamaServer.targets)が、先頭で取り込む
+    (先に取り込まれていれば、取り込まない。MSBuild は同じファイルの 2 度のインポートを警告にする)。
+
+    コピー元の場所:
+      既定               = リポジトリの runtime/
+      環境変数で切り替え = OHANAMI_RUNTIME_DIR(runtime/ に当たるディレクトリ。git worktree では runtime/ が無いので、これで本体の runtime/ を指す)
+
+    llama.cpp のディレクトリ名(b12110-vulkan)は、tools/runtime/Get-Runtime.ps1 の置き先と、VlmOptions.RuntimeBuildDirectoryName(OhanamiCore.cs)と同じ名前にする
+    (GetRuntimeScriptTests が突き合わせる)。名前の末尾の vulkan は、GPU の方式を取り違えない(ADR 0057)ためのもの。
+  -->
+  <PropertyGroup>
+    <OhanamiRuntimeDir Condition="'$(OHANAMI_RUNTIME_DIR)' != ''">$([MSBuild]::EnsureTrailingSlash('$(OHANAMI_RUNTIME_DIR)'))</OhanamiRuntimeDir>
+    <OhanamiRuntimeDir Condition="'$(OhanamiRuntimeDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'runtime'))</OhanamiRuntimeDir>
+    <OhanamiLlamaDir>$(OhanamiRuntimeDir)llama.cpp\b12110-vulkan\</OhanamiLlamaDir>
+  </PropertyGroup>
+
+</Project>

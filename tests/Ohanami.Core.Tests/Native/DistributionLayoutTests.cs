@@ -36,7 +36,7 @@ public sealed class DistributionLayoutTests
         return rows;
     }
 
-    /// <summary>targets の指定の項目(例: OhanamiCudaFile)の Include から、ファイル名だけを取り出す(「$(変数)名前」の形)。</summary>
+    /// <summary>targets の指定の項目(例: OhanamiLlamaFile)の Include から、ファイル名だけを取り出す(「$(変数)名前」の形)。</summary>
     private static List<string> TargetsFileNames(string targetsFile, string itemName)
     {
         XElement project = XDocument.Load(Repo("build", targetsFile)).Root!;
@@ -134,20 +134,15 @@ public sealed class DistributionLayoutTests
     public void Every_file_the_build_copies_next_to_the_exe_is_in_the_allowed_table_and_the_sources_agree()
     {
         List<Row> rows = ReadTable();
-        HashSet<string> cuda = TargetsFileNames("OhanamiCudaRuntime.targets", "OhanamiCudaFile").ToHashSet(StringComparer.Ordinal);
         HashSet<string> llama = TargetsFileNames("OhanamiLlamaServer.targets", "OhanamiLlamaFile").ToHashSet(StringComparer.Ordinal);
         HashSet<string> vc = TargetsFileNames("OhanamiVcRuntime.targets", "OhanamiVcFile").ToHashSet(StringComparer.Ordinal);
 
-        Assert.Empty(cuda.Intersect(llama));                                                     // cuBLAS・cudart は ORT と llama-server で 1 組(2 回数えない)
-        Assert.Empty(vc.Intersect(cuda));
         Assert.Empty(vc.Intersect(llama));
-        HashSet<string> copied = [.. cuda, .. llama, .. vc];
+        HashSet<string> copied = [.. llama, .. vc];
         HashSet<string> topLevel = rows.Where(r => !r.Path.Contains('/')).Select(r => r.Path).ToHashSet(StringComparer.Ordinal);
         Assert.Empty(copied.Except(topLevel));                                                   // 表に無いものは、配布物に入れられない
 
         // 表の側の同梱物(第三者のバイナリのうち、runtime/ から来るもの)は、ビルドが名前でコピーするものと同じ集合
-        Assert.Equal(cuda.Order(StringComparer.Ordinal),
-                     rows.Where(r => r.Source.StartsWith("cuda", StringComparison.Ordinal)).Select(r => r.Path).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(rows, r => r.Source == "cudnn" || r.Path.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));   // cuDNN は配らない
         Assert.Equal(llama.Order(StringComparer.Ordinal), rows.Where(r => r.Source == "llama.cpp").Select(r => r.Path).Order(StringComparer.Ordinal));
         Assert.Equal(vc.Order(StringComparer.Ordinal), rows.Where(r => r.Source.StartsWith("vc++", StringComparison.Ordinal)).Select(r => r.Path).Order(StringComparer.Ordinal));
@@ -165,14 +160,23 @@ public sealed class DistributionLayoutTests
     }
 
     [Fact]
-    public void The_cuda_files_are_the_three_llama_server_needs_and_cudnn_is_gone()
+    public void No_cuda_file_is_copied_or_allowed_and_llama_server_runs_on_the_vulkan_backend()
     {
-        string[] expected = ["cublas64_13.dll", "cublasLt64_13.dll", "cudart64_13.dll"];
-        List<string> cuda = TargetsFileNames("OhanamiCudaRuntime.targets", "OhanamiCudaFile");
-        Assert.Equal(expected.Order(StringComparer.Ordinal), cuda.Order(StringComparer.Ordinal));
-        Assert.DoesNotContain(cuda, n => n.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(NativeSelfCheck.RequiredFiles, n => n.StartsWith("cudnn", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain("OhanamiCudnnVersionDir", File.ReadAllText(Repo("build", "OhanamiCudaRuntime.targets")), StringComparison.Ordinal);
+        // llama-server は Vulkan 版だけを配る(ADR 0057)。CUDA の DLL(ggml-cuda・cudart・cuBLAS・cuBLASLt)と cuDNN は、どの targets にも許可の表にも無い。
+        // 古い版のファイルが混ざったフォルダで CUDA が使われるのを、配布物の側でも防ぐ(起動のときの検査は LlamaServerDevices)
+        string[] banned = ["ggml-cuda", "cudart", "cublas", "cudnn"];
+        List<string> names = [.. ReadTable().Select(r => r.Path)];
+        foreach (string file in new[] { "OhanamiLlamaServer.targets", "OhanamiVcRuntime.targets", "OhanamiDirectML.targets", "OhanamiRuntimeDir.props" })
+        {
+            string text = File.ReadAllText(Repo("build", file));
+            foreach (Match m in Regex.Matches(text, @"Include=""[^""]*""")) Assert.DoesNotContain(banned, b => m.Value.Contains(b, StringComparison.OrdinalIgnoreCase));
+        }
+        foreach (string name in names) Assert.DoesNotContain(banned, b => name.Contains(b, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(NativeSelfCheck.RequiredFiles, n => banned.Any(b => n.Contains(b, StringComparison.OrdinalIgnoreCase)));
+        Assert.False(File.Exists(Repo("build", "OhanamiCudaRuntime.targets")));
+
+        Assert.Contains("ggml-vulkan.dll", TargetsFileNames("OhanamiLlamaServer.targets", "OhanamiLlamaFile"));
+        Assert.Contains("ggml-vulkan.dll", names);
     }
 
     [Fact]

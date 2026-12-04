@@ -31,7 +31,7 @@ public sealed class LlamaServerTests
         Assert.Equal(
             [
                 "-m", dir.File("model.gguf"), "--mmproj", dir.File("mmproj.gguf"), "--host", "127.0.0.1", "--port", "54321",
-                "-lm", "none", "-ngl", "99", "-c", "8192", "-np", "1", "-cram", "0", "--no-mmproj-offload",
+                "-lm", "none", "-ngl", "99", "-c", "8192", "-np", "1", "-cram", "0", "--no-mmproj-offload", "-sm", "none",
                 "--image-min-tokens", "256", "--image-max-tokens", "3584", "--chat-template-kwargs", "{\"enable_thinking\":false}", "--no-webui",
             ],
             args);
@@ -171,18 +171,60 @@ public sealed class LlamaServerTests
     }
 
     [Fact]
-    public async Task A_start_where_cuda_could_not_be_initialised_fails_with_the_gpu_sentence_instead_of_running_on_the_cpu()
+    public void A_device_name_adds_the_dev_argument_after_sm_none()
+    {
+        using var dir = new TempDirectory();
+        LlamaServerLaunch launch = FakeLlama.Launch(dir, imageMaxTokens: null) with { DeviceName = "Vulkan1" };
+
+        IReadOnlyList<string> args = LlamaServerArguments.Build(launch, 54321);
+
+        int sm = args.ToList().IndexOf("-sm");
+        Assert.True(sm >= 0);
+        Assert.Equal(["-sm", "none", "-dev", "Vulkan1"], args.Skip(sm).Take(4));
+        Assert.DoesNotContain("-dev", LlamaServerArguments.Build(FakeLlama.Launch(dir), 54321));
+    }
+
+    [Fact]
+    public async Task A_dev_name_that_the_server_does_not_know_fails_the_start_as_an_exit_at_start()
     {
         using var dir = new TempDirectory();
         var log = new TestLog();
         using ChildProcessGuard guard = FakeLlama.Guard(dir, log);
 
-        // 偽のサーバは、CUDA を初期化できなかった行を出したあと、普通に起動を続ける(実物は CPU に落ちて、/health が 200 になる)
         LlamaServerException ex = await Assert.ThrowsAsync<LlamaServerException>(() => LlamaServer.StartAsync(
-            FakeLlama.Launch(dir, FakeLlama.Env(("FAKE_LLAMA_CUDA_INIT_FAILED", "1"), ("FAKE_LLAMA_START_DELAY_MS", "300"))), guard, log, Ct));
+            FakeLlama.Launch(dir) with { DeviceName = "Vulkan7" }, guard, log, Ct));
+
+        Assert.Equal(LlamaServerFailureKind.ExitedAtStart, ex.Kind);
+        Assert.Contains("invalid device: Vulkan7", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_with_a_known_dev_name_runs_and_the_name_reaches_the_arguments()
+    {
+        using var dir = new TempDirectory();
+        var log = new TestLog();
+        using ChildProcessGuard guard = FakeLlama.Guard(dir, log);
+
+        await using LlamaServer server = await LlamaServer.StartAsync(FakeLlama.Launch(dir) with { DeviceName = "Vulkan0" }, guard, log, Ct);
+
+        Assert.Contains("-dev", server.Arguments);
+        Assert.Equal("Vulkan0", server.Arguments[server.Arguments.ToList().IndexOf("-dev") + 1]);
+    }
+
+    [Fact]
+    public async Task A_start_where_no_gpu_was_usable_fails_with_the_gpu_sentence_instead_of_running_on_the_cpu()
+    {
+        using var dir = new TempDirectory();
+        var log = new TestLog();
+        using ChildProcessGuard guard = FakeLlama.Guard(dir, log);
+
+        // 偽のサーバは、使える GPU が無いという警告の行を出したあと、普通に起動を続ける(実物は CPU に落ちて、/health が 200 になる)
+        LlamaServerException ex = await Assert.ThrowsAsync<LlamaServerException>(() => LlamaServer.StartAsync(
+            FakeLlama.Launch(dir, FakeLlama.Env(("FAKE_LLAMA_NO_USABLE_GPU", "1"), ("FAKE_LLAMA_START_DELAY_MS", "300"))), guard, log, Ct));
 
         Assert.Equal(Ohanami.Core.Native.NativeFailure.VlmGpuUnavailableMessage, ex.Message);
-        Assert.Contains(log.Messages, m => m.StartsWith("WARN", StringComparison.Ordinal) && m.Contains("CUDA を初期化できなかった", StringComparison.Ordinal));
+        Assert.Equal(LlamaServerFailureKind.NoUsableGpu, ex.Kind);
+        Assert.Contains(log.Messages, m => m.StartsWith("WARN", StringComparison.Ordinal) && m.Contains("使える GPU を見つけられなかった", StringComparison.Ordinal));
         Assert.False(File.Exists(guard.PidFilePath));   // 起動を失敗にしたとき、プロセスは残らない
     }
 

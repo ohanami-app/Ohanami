@@ -57,7 +57,7 @@ public sealed class NativeFailureVisibilityTests
     }
 
     [Theory]
-    [InlineData("NVIDIA の GPU を使えません。", "NVIDIA の GPU を使えません。NVIDIA のドライバと GPU を確かめてください (CUDA を初期化できませんでした)")]
+    [InlineData("GPU を使えません。", "GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (Vulkan で GPU を見つけられませんでした)")]
     [InlineData("アプリのファイルが足りないか、壊れています。", "アプリのファイルが足りないか、壊れています。zip を展開し直してください (onnxruntime.dll を読み込めませんでした)")]
     public async Task The_first_sentence_of_a_preparation_failure_is_visible_in_the_left_panel_line(string firstSentence, string reason)
     {

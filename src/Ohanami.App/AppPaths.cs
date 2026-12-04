@@ -11,7 +11,7 @@ namespace Ohanami.App;
 /// <item><c>OHANAMI_DATA_DIR</c> = データのディレクトリ(既定は %LOCALAPPDATA%\Ohanami)。</item>
 /// <item><c>OHANAMI_MODELS_DIR</c> = <c>models/</c> に当たるディレクトリ(中の <c>ViT-SO400M-16-SigLIP2-384__ohanami</c> と <c>Qwen3-VL-8B-Instruct-GGUF</c> を使う)。
 ///   git worktree のようにモデルが無い場所から動かすときに、本体の models/ を指す(Core のテストの同名の環境変数と同じ意味)。</item>
-/// <item><c>OHANAMI_RUNTIME_DIR</c> = <c>runtime/</c> に当たるディレクトリ(中の <c>llama.cpp\b12110\llama-server.exe</c> を使う。ビルドが CUDA の実行時の DLL を探す場所と同じ変数)。</item>
+/// <item><c>OHANAMI_RUNTIME_DIR</c> = <c>runtime/</c> に当たるディレクトリ(中の <c>llama.cpp\b12110-vulkan\llama-server.exe</c> を使う。ビルドが llama.cpp の DLL を探す場所と同じ変数)。</item>
 /// </list>
 /// モデルの既定の場所: アプリのディレクトリから親をたどって最初に見つかる <c>models/&lt;モデルのディレクトリ名&gt;</c>。見つからなければ <c>&lt;データ&gt;\models\…</c>。
 /// llama-server の既定の場所: <b>アプリのフォルダの <c>llama-server.exe</c></b>(開発のビルドも配布も、ビルドが exe の隣に置く。親をたどって探さない:
