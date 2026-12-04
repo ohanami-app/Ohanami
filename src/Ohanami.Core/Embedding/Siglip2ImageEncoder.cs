@@ -127,8 +127,8 @@ internal sealed class DmlImageSessionFactory : IImageSessionFactory
     {
         // 1. 検索パスの設定が済んでいること(PATH の DLL に黙って頼らない)
         NativeRuntime.RequireConfigured(_nativeDirectory);
-        // 2. 必要な DLL が exe のディレクトリに平らに揃っていること(DirectML.dll が無いと、ORT は Windows の物を黙って読むので、ORT を呼ぶ前に)
-        NativeRuntime.VerifyRequiredFiles(_nativeDirectory);
+        // 2. 必要な DLL が exe のディレクトリに平らに揃っていること(DirectML.dll が無い・版が違うと、ORT は Windows の物を読む・読み込みで落ちるので、ORT を呼ぶ前に)
+        NativeRuntime.VerifyRequiredFiles(_nativeDirectory, _log);
         // 3. 使う GPU を選ぶ(DXGI の番号が device_id)。選べなければ、理由の文で止める
         SelectedGpu gpu = SelectGpu(_log);
         // 4〜6. セッション作成・ダミー Run・自己検査

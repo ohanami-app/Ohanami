@@ -24,6 +24,7 @@ DirectML(DirectX 12 経由で、AMD・Intel・NVIDIA の GPU で機械学習を�
 - **`DirectML.dll` を置く**: `Microsoft.AI.DirectML` の build 資産は、Core のような AnyCPU のプロジェクトでは、それを推移参照するプロジェクトの出力に DLL を置かない。そこで、`build/OhanamiDirectML.targets` が、NuGet のキャッシュ(`bin/x64-win/DirectML.dll`)から、`DirectML.dll` だけを、名前を指定して出力に置く。exe を作る App・Bench・Core.Tests が取り込む。無ければビルドを止める。pdb と `DirectML.Debug.dll` は置かない。
 - **セッション**(`OrtSessions.OpenImageDml`): `EnableMemoryPattern=false`、`ORT_SEQUENTIAL`、`session.disable_cpu_ep_fallback=1`、`AppendExecutionProvider_DML(device_id)`。`device_id` は、使う GPU をアプリが選ぶ決まり(0054)の `GpuSelector.Inspect(GpuSelector.NoMinimum)` が返す `SelectedGpu.DxgiIndex`。`disable_cpu_ep_fallback` は、DML EP で扱えないノードが CPU に黙って落ちて遅くなるのを、例外で止めるために付ける。エンコーダは、1 本のワーカーから排他して Run を呼ぶ(同時に呼ばない制約と同じ向き)。
 - **読まれた `DirectML.dll` を、起動の自己検査で確かめる**(`NativeSelfCheck`。0015 の自己検査の流れ): 読み込まれた `DirectML.dll` が、アプリのフォルダにあり、版が `ExpectedDirectMLVersion`(1.15.4)で始まること。外れたら、セッションを作らず止める。必須のファイル(事前検査)に `DirectML.dll` を加える。
+- **置いた `DirectML.dll` の版も、セッションを作る前に確かめる**(`NativeRuntime.VerifyRequiredFiles`): アプリのフォルダの `DirectML.dll` の版が `ExpectedDirectMLVersion` と違う(読めない)なら、ORT を呼ばずに止める。Windows の `System32` の 1.15.6 を置くと、版の比較より前に、ORT のセッション初期化が HRESULT `80070715` の例外で落ち、その文は ORT の内部の文のままになるため。足りない DLL の止め方と同じく、文は利用者向け(zip を展開し直す)で、完全なパスはログにだけ書く。読み込まれたあとの比較は、置いた物と実際に読まれた物が同じことの確認として残す。
 - **`runs.runtime_json` には、キーを足すだけ**にする(0006)。足すキーは次のとおり。既存のキーは消さない。値が変わるのは `settings`(CUDA のオプションの代わりに、DML のオプションとセッションの設定)と `execution_provider`(`DmlExecutionProvider`)。
 
 | 足すキー | 中身 |

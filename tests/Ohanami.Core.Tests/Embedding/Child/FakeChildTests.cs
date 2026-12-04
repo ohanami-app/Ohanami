@@ -76,7 +76,6 @@ public sealed class FakeChildTests : IDisposable
             float[] b = await embedder.EmbedAsync(Tensor(5f), "h2", Ct);
             Assert.Equal(Expected(5f), b);
             Assert.Contains(_log.Messages, m => m.Contains("画像の埋め込みの子を起動した", StringComparison.Ordinal));
-            Assert.Contains(_log.Messages, m => m.Contains("fake: 要求 2 枚目", StringComparison.Ordinal));   // 子の標準エラーは、ログに流れる
         }
         finally
         {
@@ -84,6 +83,8 @@ public sealed class FakeChildTests : IDisposable
             embedder.Dispose();
         }
         Assert.False(embedder.IsAlive);
+        // 子の標準エラーは、ログに流れる(流れる速さは決まっていないので、止めて、残りを読み切ったあとに見る)
+        Assert.Contains(_log.Messages, m => m.Contains("fake: 要求 2 枚目", StringComparison.Ordinal));
     }
 
     [Fact]
