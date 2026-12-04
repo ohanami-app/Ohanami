@@ -125,9 +125,12 @@ public sealed class VlmRunnerTests
         List<string> hashes = await fx.AddImagesAsync(2);
         RunRecorder run = fx.NewRecorder();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        cts.CancelAfter(2500); // サーバの起動のあと、リクエストの途中で切る
 
-        RunEnd end = await fx.Runner.RunAsync(run, () => false, cts.Token);
+        Task<RunEnd> running = fx.Runner.RunAsync(run, () => false, cts.Token);
+        // サーバが起動して、リクエストを受け取る(偽サーバは、答えずに 30 秒止まる)のを待ってから切る。起動の時間は、負荷で変わる
+        Assert.True(await FakeLlama.UntilAsync(() => File.Exists(fx.RequestReceivedPath), timeoutMs: 60_000), "偽サーバがリクエストを受け取らなかった");
+        cts.Cancel();
+        RunEnd end = await running;
 
         Assert.Equal(RunEnd.Cancelled, end);
         Assert.Equal(0, fx.Count("SELECT count(*) FROM stage_status")); // 処理中の 1 枚は、stage_status を書かない

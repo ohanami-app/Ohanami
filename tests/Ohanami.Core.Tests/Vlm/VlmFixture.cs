@@ -39,6 +39,9 @@ internal sealed class VlmFixture : IDisposable
     public VlmRunner Runner { get; }
     public PowerEvents Power { get; } = new();
 
+    /// <summary>偽サーバが completions のリクエストを受け取ると作るファイル(リクエストの途中を、時間の決め打ちでなく、これで待つ)。</summary>
+    public string RequestReceivedPath => Work.File("request-received.txt");
+
     /// <summary>テストの既定の GPU。偽サーバの既定のデバイスの行(<see cref="DefaultDeviceName"/>)と名前が合う。</summary>
     public static SelectedGpu DefaultGpu { get; } = new("NVIDIA GeForce RTX 3070", 0x10C90, 0, 8017UL << 20, "32.0.16.1");
 
@@ -70,7 +73,7 @@ internal sealed class VlmFixture : IDisposable
             imageMinTokens: null, imageMaxTokens: 3584, hfRepository: "x/y", hfRevision: new string('c', 40));
         if (breakModel) File.WriteAllBytes(Path.Combine(ModelDirectory, "m.gguf"), new byte[2000]); // ハッシュが違うファイル
 
-        var env = new Dictionary<string, string> { ["FAKE_LLAMA_COMPLETIONS"] = completions, ["FAKE_LLAMA_MARKER"] = Work.File("marker.txt") };
+        var env = new Dictionary<string, string> { ["FAKE_LLAMA_COMPLETIONS"] = completions, ["FAKE_LLAMA_MARKER"] = Work.File("marker.txt"), ["FAKE_LLAMA_REQUEST_MARKER"] = RequestReceivedPath };
         if (extraEnv is not null) foreach (KeyValuePair<string, string> kv in extraEnv) env[kv.Key] = kv.Value;
         string exe = exePath ?? FakeLlama.ExePath;
         Settings = new VlmRunnerSettings(

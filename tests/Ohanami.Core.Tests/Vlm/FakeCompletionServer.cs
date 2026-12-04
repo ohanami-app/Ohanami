@@ -24,7 +24,7 @@ internal sealed record ScriptedResponse(int Status, string Body, int DelayMs = 0
 /// </summary>
 internal sealed class FakeCompletionServer : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private readonly HttpListener _listener;
     private readonly ConcurrentQueue<ScriptedResponse> _script = new();
     private readonly object _gate = new();
     private readonly List<string> _bodies = [];
@@ -34,12 +34,29 @@ internal sealed class FakeCompletionServer : IDisposable
 
     public FakeCompletionServer()
     {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
-        _listener.Start();
+        // 空きポートを調べて手放し、そのポートで待ち受ける、の間に、別のテスト(別のプロセスを含む)が同じポートを取ることがある。
+        // 待ち受けの開始が失敗したら、別のポートを選び直す(HttpListener は、開始に失敗したものを使い回さない)
+        for (int attempt = 1; ; attempt++)
+        {
+            var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            try
+            {
+                listener.Start();
+            }
+            catch (HttpListenerException) when (attempt < 10)
+            {
+                listener.Close();
+                continue;
+            }
+            _listener = listener;
+            Port = port;
+            break;
+        }
         _loop = Task.Run(LoopAsync);
     }
 
