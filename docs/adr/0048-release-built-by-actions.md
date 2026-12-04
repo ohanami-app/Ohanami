@@ -19,7 +19,7 @@
 **配布の zip は、GitHub のランナー(`windows-2025`)で、公開の木から作る。Release は、そのワークフロー(`github-actions[bot]`)が、下書きとして作る。公開は、別のワークフローが、下書きを公開するだけにする。**
 
 - `.github/workflows/release.yml`: 手で動かす(`workflow_dispatch`)だけ。main からだけ動く。入力は「下書きを作るか」(既定 false。false の実行は、zip を作るところまでの通し稽古)。部品は `actions/checkout` と `actions/setup-dotnet` の 2 つだけで、どちらもコミットの SHA で固定し、横に版を書く。キャッシュは使わない(runtime/ も含む)。
-  手順: `Get-Runtime.ps1 -SkipTokenizer`(0046)→ `Publish-Release.ps1`(0042)→ DLL の版が「版+ビルドしたコミット」であることの確認 → Ohanami 自身の 5 ファイルの SHA-256 をログに出す。下書きを作るときは、`tools/release/notes/<版>.md` の後ろに、zip の名前・大きさ・SHA-256・コミットを足した文で、`--target <コミットの SHA>` を付けて作る。同じ版の公開済みの Release か、タグがあれば止まる。
+  手順: `Get-Runtime.ps1 -SkipTokenizer`(0046)→ `Publish-Release.ps1`(0042)→ DLL の版が「版+ビルドしたコミット」であることの確認 → Ohanami 自身の 9 ファイルの SHA-256 をログに出す。下書きを作るときは、`tools/release/notes/<版>.md` の後ろに、zip の名前・大きさ・SHA-256・コミットを足した文で、`--target <コミットの SHA>` を付けて作る。同じ版の公開済みの Release か、タグがあれば止まる。
 - `.github/workflows/release-publish.yml`: 手で動かすだけ。木から版を読み、下書きの Release を公開する。それだけをする。公開のあと、タグが下書きの対象のコミットを指すことを確かめる。
 - 権限: 既定は `contents: read`。Release を作るジョブだけ `contents: write`。秘密は `GITHUB_TOKEN` だけ。
 - 版は `src/Directory.Build.props` の `Version` が唯一の置き場(zip の名前・タグ `v<版>`・DLL の版の情報)。版を手で打つ欄は無い。
@@ -54,7 +54,7 @@
 - zip は、公開のコミットから、ランナーで作られる。
 - 手元の `Publish-Release.ps1` は、通し稽古と、許可の表の更新(`-ProposeTable`)のためのもの。
 - ランナーの画像が替わり、Visual Studio の再配布のフォルダが、許可の表の VC++ ランタイム(0044)と合わなくなれば、`Get-Runtime.ps1` が、見つけたフォルダと版を出して止まる。
-- Ohanami 自身の 5 ファイルの SHA-256 は、Actions のログにだけ出る。ログは 90 日で消える(実行の履歴を消せば、その時点で消える)。Release の文に残るのは zip の SHA-256 である。5 ファイルは zip の中にあるので、zip の SHA-256 が合えば、zip から同じ値を出せる。
+- Ohanami 自身の 9 ファイルの SHA-256 は、Actions のログにだけ出る。ログは 90 日で消える(実行の履歴を消せば、その時点で消える)。Release の文に残るのは zip の SHA-256 である。9 ファイルは zip の中にあるので、zip の SHA-256 が合えば、zip から同じ値を出せる。
 
 ## 見直す合図
 

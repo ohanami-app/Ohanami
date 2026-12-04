@@ -182,9 +182,13 @@ public sealed class ReleaseWorkflowTests
         // 子プロセスが self-contained であること(runtimeconfig.json の includedFrameworks)を、zip を作る前に確かめる。
         // 無いと、子が利用者の PC の .NET を探して、.NET の無い PC で起動しない。中身の判定は、手元の Publish-Release.ps1 -NoZip が行う
         string publish = File.ReadAllText(Repo("tools", "release", "Publish-Release.ps1"));
-        Assert.Contains("Ohanami.Embedder.runtimeconfig.json", publish, StringComparison.Ordinal);
+        // 呼び出しが、ファイル名の全体を引用符で囲んで渡していること(名前の後ろに文字が付いた別のファイルを見ていないこと)
+        Assert.Matches(@"\$embedderFrameworks = Get-IncludedFrameworks 'Ohanami\.Embedder\.runtimeconfig\.json'\r?\n", publish);
+        Assert.Matches(@"\$appFrameworks = Get-IncludedFrameworks 'Ohanami\.App\.runtimeconfig\.json'\r?\n", publish);
+        // 子の結果が、判定に使われていること(呼ぶだけで、結果を見ない形にならないこと)
+        Assert.Contains("if ($null -ne $embedderFrameworks)", publish, StringComparison.Ordinal);
+        Assert.Contains("'Microsoft.NETCore.App'", publish, StringComparison.Ordinal);
         Assert.Contains("includedFrameworks", publish, StringComparison.Ordinal);
-        Assert.Contains("Microsoft.NETCore.App", publish, StringComparison.Ordinal);
     }
 
     [Fact]
