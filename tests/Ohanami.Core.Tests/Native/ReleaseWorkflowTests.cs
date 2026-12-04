@@ -157,6 +157,41 @@ public sealed class ReleaseWorkflowTests
     }
 
     [Fact]
+    public void The_own_file_count_the_workflow_requires_is_the_number_of_ohanami_rows_in_the_allowed_table()
+    {
+        // 手順「Ohanami 自身のファイルの SHA-256」は、表の ohanami の行の数を決め打ちで確かめる(ランナーでしか動かない)。
+        // 子プロセスの 4 ファイルを足したときのように、表の行が増えたのに数が古いと、ランナーで初めて止まる。ここで先に見つける
+        string release = string.Join('\n', CodeLines("release.yml"));
+        Match m = Regex.Match(release, @"\$own\.Count -ne (?<n>\d+)\)");
+        Assert.True(m.Success, "release.yml に、自身のファイルの数の検査($own.Count -ne N)が無い");
+        int required = int.Parse(m.Groups["n"].Value);
+
+        string[] table = File.ReadAllLines(Repo("tools", "release", "allowed-files.tsv")).Skip(1).Where(l => l.Length > 0).ToArray();
+        int own = table.Count(l => l.Split('\t')[2] == "ohanami");
+        Assert.Equal(own, required);
+        Assert.Contains($"表の ohanami の行が {required} でない", release, StringComparison.Ordinal);   // 失敗の文の数も、同じ
+
+        // 同じ 9 つを、Publish-Release.ps1 が「ohanami」と判定する(名前の型。App と Embedder の 4 種類ずつと Core.dll)
+        string publish = File.ReadAllText(Repo("tools", "release", "Publish-Release.ps1"));
+        Assert.Contains(@"Ohanami\.((App|Embedder)\.(exe|dll|deps\.json|runtimeconfig\.json)|Core\.dll)", publish, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Publish_release_checks_that_the_child_runtimeconfig_carries_the_runtime_with_it()
+    {
+        // 子プロセスが self-contained であること(runtimeconfig.json の includedFrameworks)を、zip を作る前に確かめる。
+        // 無いと、子が利用者の PC の .NET を探して、.NET の無い PC で起動しない。中身の判定は、手元の Publish-Release.ps1 -NoZip が行う
+        string publish = File.ReadAllText(Repo("tools", "release", "Publish-Release.ps1"));
+        // 呼び出しが、ファイル名の全体を引用符で囲んで渡していること(名前の後ろに文字が付いた別のファイルを見ていないこと)
+        Assert.Matches(@"\$embedderFrameworks = Get-IncludedFrameworks 'Ohanami\.Embedder\.runtimeconfig\.json'\r?\n", publish);
+        Assert.Matches(@"\$appFrameworks = Get-IncludedFrameworks 'Ohanami\.App\.runtimeconfig\.json'\r?\n", publish);
+        // 子の結果が、判定に使われていること(呼ぶだけで、結果を見ない形にならないこと)
+        Assert.Contains("if ($null -ne $embedderFrameworks)", publish, StringComparison.Ordinal);
+        Assert.Contains("'Microsoft.NETCore.App'", publish, StringComparison.Ordinal);
+        Assert.Contains("includedFrameworks", publish, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_app_version_has_a_release_notes_draft_without_mentions()
     {
         XElement props = XDocument.Load(Repo("src", "Directory.Build.props")).Root!;

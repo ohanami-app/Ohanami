@@ -52,11 +52,11 @@ Ohanami is a local-only screenshot search app for Windows, made for game screens
 | GPU | NVIDIA の GPU で、Turing 以降 (GTX 16 系・RTX 20 系以降)。GTX 10 系では動きません。確かめたのは RTX 3070 だけです。VRAM は 8GB 以上。NVIDIA 以外の GPU では動きません |
 | NVIDIA のドライバ | R580 以降 (Windows の版の数字では 580.xx / 581.xx 以降)。NVIDIA の資料では、CUDA 13 の最低が R580 です (Windows の具体の版は書かれていません)。開発では 610.88 で確かめていて、それより古い版では確かめていません。新しいほうが安全です |
 | メモリ | 16GB 以上 |
-| ディスクの空き | アプリの展開後が約 1.6GB、モデルが約 10.8GB(下の「最初の起動」)。インデックスとサムネイルの分は、画像の枚数に応じて増えます |
+| ディスクの空き | アプリの展開後が約 0.3GB、モデルが約 10.8GB(下の「最初の起動」)。インデックスとサムネイルの分は、画像の枚数に応じて増えます |
 
 ## 入れ方
 
-1. [Releases のページ](https://github.com/ohanami-app/Ohanami/releases)から、`Ohanami-<版>-win-x64.zip` を取ります(約 1.1GB)。
+1. [Releases のページ](https://github.com/ohanami-app/Ohanami/releases)から、`Ohanami-<版>-win-x64.zip` を取ります(約 0.12GB)。
 2. 展開します。展開先は、書き込める場所ならどこでもかまいません。日本語・アクセント付きの文字・ハングル・絵文字が入ったフォルダでも動きます。ユーザー名が日本語でもかまいません。
 3. 展開したフォルダの `Ohanami.App.exe` を起動します。
 
@@ -183,23 +183,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 ## ライセンス
 
-Ohanami 本体のコードは MIT License([LICENSE](LICENSE))です。配布の zip に入っている第三者のソフトウェアの一覧とライセンスは、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にあります。次の 3 つは、MIT の対象ではありません。
-
-### NVIDIA の DLL
-
-次の DLL は、Ohanami のコードではなく、NVIDIA Corporation が作ったものです。Ohanami の MIT License は、これらの DLL に及びません。これらは、NVIDIA の規約([NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt))が再配布を認める実行時のファイルで、改変せずに入れてあります。
-
-`cudart64_13.dll`、`cublas64_13.dll`、`cublasLt64_13.dll`
-
-これらの DLL について、NVIDIA の規約は、次のことを求めています。
-
-- Ohanami からだけ使うこと。単体で取り出して配らないこと。
-- 逆アセンブル・逆コンパイル・リバースエンジニアリングをしないこと。
-- NVIDIA の著作権などの表示を消さないこと。
-- オープンソースのライセンスの対象にしないこと(Ohanami の MIT License は、Ohanami のコードだけに及びます)。
-- NVIDIA の推薦を示さないこと。
-
-条文の全文は、[NVIDIA-CUDA-EULA.txt](licenses/NVIDIA-CUDA-EULA.txt) にあります。
+Ohanami 本体のコードは MIT License([LICENSE](LICENSE))です。配布の zip に入っている第三者のソフトウェアの一覧とライセンスは、[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) にあります。次の 2 つは、MIT の対象ではありません。
 
 ### Microsoft の DirectML
 

@@ -11,7 +11,7 @@
 
 技術の制約と代償は、次のとおり。
 
-- zip は約 1.1GB で、CUDA などの NVIDIA の DLL と DirectML の DLL を含む(0042・0055)。これらは Git に入れず、スクリプトで一次の配布元から取る(0046)。VC++ ランタイムの DLL は、Visual Studio の再配布のフォルダから取る(0044)。
+- zip は約 116MiB で、DirectML の DLL を含む(0042・0055)。これらは Git に入れず、スクリプトで一次の配布元から取る(0046)。VC++ ランタイムの DLL は、Visual Studio の再配布のフォルダから取る(0044)。
 - 許可の表(`tools/release/allowed-files.tsv`)の .NET のランタイムの SHA-256 は、特定の SDK で作った値である。
 
 ## 決定
@@ -19,7 +19,7 @@
 **配布の zip は、GitHub のランナー(`windows-2025`)で、公開の木から作る。Release は、そのワークフロー(`github-actions[bot]`)が、下書きとして作る。公開は、別のワークフローが、下書きを公開するだけにする。**
 
 - `.github/workflows/release.yml`: 手で動かす(`workflow_dispatch`)だけ。main からだけ動く。入力は「下書きを作るか」(既定 false。false の実行は、zip を作るところまでの通し稽古)。部品は `actions/checkout` と `actions/setup-dotnet` の 2 つだけで、どちらもコミットの SHA で固定し、横に版を書く。キャッシュは使わない(runtime/ も含む)。
-  手順: `Get-Runtime.ps1 -SkipTokenizer`(0046)→ `Publish-Release.ps1`(0042)→ DLL の版が「版+ビルドしたコミット」であることの確認 → Ohanami 自身の 5 ファイルの SHA-256 をログに出す。下書きを作るときは、`tools/release/notes/<版>.md` の後ろに、zip の名前・大きさ・SHA-256・コミットを足した文で、`--target <コミットの SHA>` を付けて作る。同じ版の公開済みの Release か、タグがあれば止まる。
+  手順: `Get-Runtime.ps1 -SkipTokenizer`(0046)→ `Publish-Release.ps1`(0042)→ DLL の版が「版+ビルドしたコミット」であることの確認 → Ohanami 自身の 9 ファイルの SHA-256 をログに出す。下書きを作るときは、`tools/release/notes/<版>.md` の後ろに、zip の名前・大きさ・SHA-256・コミットを足した文で、`--target <コミットの SHA>` を付けて作る。同じ版の公開済みの Release か、タグがあれば止まる。
 - `.github/workflows/release-publish.yml`: 手で動かすだけ。木から版を読み、下書きの Release を公開する。それだけをする。公開のあと、タグが下書きの対象のコミットを指すことを確かめる。
 - 権限: 既定は `contents: read`。Release を作るジョブだけ `contents: write`。秘密は `GITHUB_TOKEN` だけ。
 - 版は `src/Directory.Build.props` の `Version` が唯一の置き場(zip の名前・タグ `v<版>`・DLL の版の情報)。版を手で打つ欄は無い。
@@ -34,10 +34,10 @@
 |---|---|
 | 手元で作って、その zip を Release に上げる | 手元の PC の状態が入りうる。作った木が公開のコミットと同じか、確かめられない |
 | タグの push で起動する | タグを打った時点で、Release の文・版・同じ版の有無を確かめる手順が無い。間違えたタグを消す手間が出る。手で動かして、下書きを人が確かめてから公開するほうが、止めやすい |
-| push のたびに動かす | zip は約 1.1GB で、ランナーの時間と容量を使う。公開しない zip を毎回作る意味が無い |
+| push のたびに動かす | zip は約 116MiB で、ランナーの時間と容量を使う。公開しない zip を毎回作る意味が無い |
 | ワークフローで、テストも回す | この決定の目的は、zip を作る者と木を固定すること。テストは手元で回す(`tests/README.md`)。GPU のテストはランナーでは動かない |
 | runtime/ をキャッシュする | キャッシュの中身が、取ったときの SHA-256 と同じかを、別に確かめる必要が出る。毎回、一次の配布元から取って SHA-256 を確かめるほうが単純(取る量は約 2GB) |
-| ジョブを分けて、zip を作るジョブは読むだけの権限にする | ジョブの間で約 1.1GB の zip を渡すのに、別の部品(upload-artifact)が要る。使う部品を 2 つに絞る方を取った |
+| ジョブを分けて、zip を作るジョブは読むだけの権限にする | ジョブの間で約 116MiB の zip を渡すのに、別の部品(upload-artifact)が要る。使う部品を 2 つに絞る方を取った |
 | 公開まで、1 つのワークフローでやる | 下書きの文と zip を、人が確かめる段が無くなる |
 
 ## 根拠
@@ -54,7 +54,7 @@
 - zip は、公開のコミットから、ランナーで作られる。
 - 手元の `Publish-Release.ps1` は、通し稽古と、許可の表の更新(`-ProposeTable`)のためのもの。
 - ランナーの画像が替わり、Visual Studio の再配布のフォルダが、許可の表の VC++ ランタイム(0044)と合わなくなれば、`Get-Runtime.ps1` が、見つけたフォルダと版を出して止まる。
-- Ohanami 自身の 5 ファイルの SHA-256 は、Actions のログにだけ出る。ログは 90 日で消える(実行の履歴を消せば、その時点で消える)。Release の文に残るのは zip の SHA-256 である。5 ファイルは zip の中にあるので、zip の SHA-256 が合えば、zip から同じ値を出せる。
+- Ohanami 自身の 9 ファイルの SHA-256 は、Actions のログにだけ出る。ログは 90 日で消える(実行の履歴を消せば、その時点で消える)。Release の文に残るのは zip の SHA-256 である。9 ファイルは zip の中にあるので、zip の SHA-256 が合えば、zip から同じ値を出せる。
 
 ## 見直す合図
 

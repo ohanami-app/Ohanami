@@ -21,6 +21,10 @@ Ohanami.App.dll		ohanami
 Ohanami.App.exe		ohanami
 Ohanami.App.runtimeconfig.json		ohanami
 Ohanami.Core.dll		ohanami
+Ohanami.Embedder.deps.json		ohanami
+Ohanami.Embedder.dll		ohanami
+Ohanami.Embedder.exe		ohanami
+Ohanami.Embedder.runtimeconfig.json		ohanami
 PenImc_cor3.dll	7abbbf1f9c64c08e69dee3340b56623ff4809297bcba42d7c92fb3c3decf11d0	.NET ランタイム
 PresentationCore.dll	dd98b4b78def920fc60026ad6ff84237a729fe0a698237107aec625043a69ff7	.NET ランタイム
 PresentationFramework-SystemCore.dll	8edb4073d02e3c3b488dfeed1467e4c16c350a2f51c3711e15cab212c9537381	.NET ランタイム
@@ -355,7 +359,6 @@ licenses/DirectML-LICENSE.txt		repository
 licenses/DirectML-ThirdPartyNotices.txt		repository
 licenses/LLVM-OpenMP.txt		repository
 licenses/Microsoft.Data.Sqlite-MIT.txt		repository
-licenses/NVIDIA-CUDA-EULA.txt		repository
 licenses/Pillow-MIT-CMU.txt		repository
 licenses/SkiaSharp-MIT.txt		repository
 licenses/SkiaSharp-ThirdPartyNotices.txt		repository
