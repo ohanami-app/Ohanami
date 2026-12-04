@@ -20,6 +20,13 @@ internal sealed class FakeCom : IDisposable
     public const int InvalidArg = unchecked((int)0x80070057);      // E_INVALIDARG
     public const int Fail = unchecked((int)0x80004005);            // E_FAIL
 
+    // 期待する IID・属性。リーダーの定数とは別に、ここにリテラルで書く(リーダーが間違えれば、偽の関数が E_INVALIDARG を返して、テストが落ちる)
+    private static readonly Guid IidDxgiFactory1 = new("770aae78-f26f-4dba-a829-253c83d1b387");
+    private static readonly Guid IidDxCoreFactory = new("78ee5945-c36e-4b13-a669-005dd11c0f06");
+    private static readonly Guid IidDxCoreList = new("526c7776-40e9-459b-b711-f32ad76dfc28");
+    private static readonly Guid IidDxCoreAdapter = new("f0db4c7f-fe5a-42a2-bd62-f2a6cf6fc83e");
+    private static readonly Guid AttributeD3D12Graphics = new("0c9ece4d-2f6e-4f01-8c96-e89e331b47b1");
+
     private readonly List<IntPtr> _memory = [];
     private readonly List<Delegate> _keep = [];
     private readonly Dictionary<IntPtr, int> _outstanding = [];
@@ -96,7 +103,7 @@ internal sealed class FakeCom : IDisposable
             })));
             return 0;
         })));
-        return Factory(factory);
+        return Factory(factory, IidDxgiFactory1);
     }
 
     // ---- DXCore ----
@@ -110,6 +117,7 @@ internal sealed class FakeCom : IDisposable
             (3, new DxCoreReader.GetAdapterFn((IntPtr self, uint index, ref Guid riid, out IntPtr adapter) =>
             {
                 adapter = IntPtr.Zero;
+                if (riid != IidDxCoreAdapter) return InvalidArg;
                 DxCoreEntry e = entries[index];
                 if (e.GetAdapterHr != 0) return e.GetAdapterHr;
                 adapter = NewObject(10,
@@ -132,10 +140,12 @@ internal sealed class FakeCom : IDisposable
             (4, new DxCoreReader.GetAdapterCountFn(_ => (uint)entries.Length)));
         IntPtr factory = NewObject(8, (3, new DxCoreReader.CreateAdapterListFn((IntPtr self, uint n, ref Guid filter, ref Guid riid, out IntPtr l) =>
         {
+            l = IntPtr.Zero;
+            if (n != 1 || filter != AttributeD3D12Graphics || riid != IidDxCoreList) return InvalidArg;
             l = list;
             return 0;
         })));
-        return Factory(factory);
+        return Factory(factory, IidDxCoreFactory);
     }
 
     /// <summary>1 つの GPU の性質を、DXCore が返す大きさのバイト列にする。</summary>
@@ -157,8 +167,10 @@ internal sealed class FakeCom : IDisposable
         });
     }
 
-    private static CreateFactoryFn Factory(IntPtr factory) => (ref Guid riid, out IntPtr f) =>
+    private static CreateFactoryFn Factory(IntPtr factory, Guid expectedIid) => (ref Guid riid, out IntPtr f) =>
     {
+        f = IntPtr.Zero;
+        if (riid != expectedIid) return InvalidArg;
         f = factory;
         return 0;
     };

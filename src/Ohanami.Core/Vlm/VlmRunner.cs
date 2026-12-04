@@ -357,14 +357,20 @@ internal sealed class VlmRunner : JobRunner
         while (true)
         {
             VlmResult result;
+            LlamaServer requestServer = _server!;   // EnsureHealthyAsync が、起動済みであることを確かめた
+            requestServer.BeginRequest(item.Hash);   // 子が要求の途中で落ちたとき、アプリのログに、画像のハッシュと何件目かを残すため
             try
             {
                 result = await _client!.CaptionAsync(bytes, item.Format, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                requestServer.EndRequest();
                 return RunEnd.Cancelled;   // その 1 枚は未処理のまま(stage_status を書かない)
             }
+            // サーバが答えたときだけ、要求を終える。サーバの異常(接続が切れた・タイムアウト)のときは、終えずに残す:
+            // 子の終了は、接続が切れたより少しあとに分かるので、そのとき「どの画像の要求の途中か」を記録に入れるため(起動し直しで、このサーバは捨てる)
+            if (result.Outcome != VlmOutcome.ServerFailure) requestServer.EndRequest();
 
             try
             {

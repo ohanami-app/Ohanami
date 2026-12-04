@@ -106,6 +106,7 @@ internal static class LlamaServerArguments
 internal sealed class LlamaServer : IAsyncDisposable
 {
     private const int TailLines = 40;
+    private const int KilledExitCode = -1;
     private const int KeepLogs = 3;
     private static readonly TimeSpan StopWait = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan HealthPoll = TimeSpan.FromMilliseconds(500);
@@ -122,6 +123,18 @@ internal sealed class LlamaServer : IAsyncDisposable
     private Task? _stopTask;
     private readonly object _stopGate = new();
     private volatile bool _cudaInitFailed;
+
+    // 異常な終わりの記録(ADR 0053)。Windows のエラー報告を止めている(WindowsErrorReporting)ので、落ちた子の情報はアプリのログにしか残らない
+    private readonly Queue<string> _errTail = new();                       // 標準エラーだけの末尾(_logGate で守る)
+    private readonly object _workGate = new();
+    private volatile bool _ready;                                         // /health が 200 になったあと
+    private volatile bool _stopRequested;                                  // こちらから止める(kill する)。このあとの終わりは、異常として記録しない
+    private int _exitHandled;
+    private const long NoExitCodeKept = long.MinValue;
+    private long _exitCodeBeforeDispose = NoExitCodeKept;                  // 破棄の前に読んだ終了コード(int の範囲。無ければ NoExitCodeKept)
+    private int _requestCount;                                             // この子が起動してから受けた要求の数(_workGate)
+    private string? _activeImageHash;                                      // 処理中の要求の画像のハッシュ。無ければ null(_workGate)
+    private readonly TaskCompletionSource _exitReported = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private LlamaServer(Process process, ChildProcessGuard guard, ICoreLog log, int port, IReadOnlyList<string> arguments, string exePath, string logPath, StreamWriter logWriter, TimeSpan drainTimeout)
     {
@@ -151,6 +164,36 @@ internal sealed class LlamaServer : IAsyncDisposable
 
     public string LogPath { get; }
 
+    /// <summary>
+    /// 要求を 1 件始める(<paramref name="imageHash"/> は処理する画像のハッシュ)。子が要求の途中で異常に終わったとき、記録に「何件目の要求の途中か」と画像のハッシュを入れるため。
+    /// 終えたら <see cref="EndRequest"/>。ただし <b>try / finally では組まない</b>: サーバが壊れた(接続が切れた・タイムアウト)ときは、終えずに残す
+    /// (理由は <see cref="EndRequest"/>)。
+    /// </summary>
+    public void BeginRequest(string imageHash)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(imageHash);
+        lock (_workGate)
+        {
+            _requestCount++;
+            _activeImageHash = imageHash;
+        }
+    }
+
+    /// <summary>
+    /// 要求を終える(<see cref="BeginRequest"/> の対)。サーバが答えたとき(答えが失敗でも)に呼ぶ。接続が切れた・タイムアウトしたときは、呼ばない:
+    /// 子の終了は、接続が切れたあとに分かるので、呼ぶと、記録に「どの画像の要求の途中か」が入らない。
+    /// </summary>
+    public void EndRequest()
+    {
+        lock (_workGate) _activeImageHash = null;
+    }
+
+    /// <summary>
+    /// 異常な終わりの記録が、アプリのログに書き終わった(または、記録しない終わりだと決まった)ときに完了する。テストが待つ。
+    /// プロセスがまだ終わっていなければ、終わるまで完了しない。
+    /// </summary>
+    internal Task ExitReported => _exitReported.Task;
+
     /// <summary>プロセスが終わっているか。</summary>
     public bool HasExited
     {
@@ -161,12 +204,20 @@ internal sealed class LlamaServer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// 終了コード。終わっていなければ null。止めたあと(<see cref="Process"/> を破棄したあと)も、止める時点で読んでおいた値を返す
+    /// (異常終了の記録が、破棄と競っても、終了コードを失わない)。
+    /// </summary>
     public int? ExitCode
     {
         get
         {
             try { return _process.HasExited ? _process.ExitCode : null; }
-            catch (InvalidOperationException) { return null; }
+            catch (InvalidOperationException)
+            {
+                long kept = Volatile.Read(ref _exitCodeBeforeDispose);
+                return kept == NoExitCodeKept ? null : (int)kept;
+            }
         }
     }
 
@@ -223,6 +274,7 @@ internal sealed class LlamaServer : IAsyncDisposable
             try
             {
                 await server.WaitHealthyAsync(launch.HealthTimeout, ct).ConfigureAwait(false);
+                server._ready = true;
                 log.Info($"llama-server を起動した(pid {server.ProcessId}、ポート {port.ToString(CultureInfo.InvariantCulture)}、ログ {server.LogPath})");
                 return server;
             }
@@ -282,6 +334,8 @@ internal sealed class LlamaServer : IAsyncDisposable
         process.ErrorDataReceived += (_, e) => server.AppendLog("err", e.Data);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+        process.Exited += (_, _) => server.OnProcessExited();
+        process.EnableRaisingEvents = true;   // すでに終わっていれば、すぐに Exited が来る
         guard.Register(process, exe, port);   // 起動の直後(モデルを読み始める前)に、ジョブオブジェクトと pid ファイルへ
         return server;
     }
@@ -313,9 +367,73 @@ internal sealed class LlamaServer : IAsyncDisposable
             catch (IOException) { /* ログに書けなくても、末尾は持つ */ }
             _tail.Enqueue(line);
             while (_tail.Count > TailLines) _tail.Dequeue();
+            if (stream == "err")
+            {
+                _errTail.Enqueue(line);
+                while (_errTail.Count > ChildExitReport.TailLines) _errTail.Dequeue();
+            }
         }
         // CUDA を初期化できないと、llama-server は CPU に落ちて動き続ける(8B のモデルを CPU で回すと、実用にならない遅さ)。気づけるよう、出力の行を見張る
         if (line.Contains(NativeFailure.LlamaCudaInitFailedMarker, StringComparison.Ordinal)) _cudaInitFailed = true;
+    }
+
+    /// <summary>
+    /// プロセスが終わった。こちらから止めた(kill した)のでなく、終了コードが 0 でなければ、異常な終わりとして、アプリのログに 1 件残す
+    /// (終了コード・段・処理中の画像のハッシュ・標準エラーの末尾。<see cref="ChildExitReport"/>)。標準エラーの末尾は、出力を読み切ってから取る
+    /// (<see cref="DrainOutputAsync"/>。終了の直前の行が、落ちた理由であることが多い)。記録は 1 回だけ。
+    /// </summary>
+    private void OnProcessExited()
+    {
+        if (Interlocked.Exchange(ref _exitHandled, 1) == 1) return;
+        int code;
+        if (ExitCode is not { } read)
+        {
+            // 終了コードが読めない(破棄の前にも読めていない)。記録できなかったことを残す。黙って捨てない
+            try { _log.Warning($"llama-server(pid {_pid.ToString(CultureInfo.InvariantCulture)})の終了コードを読めず、終わり方を記録できなかった"); }
+            catch (Exception) { /* ログ自体が書けない */ }
+            _exitReported.TrySetResult();
+            return;
+        }
+        code = read;
+        // こちらから止めた(kill した)終わりは、記録しない。kill した子の終了コードは -1(.NET の Process.Kill は、TerminateProcess(-1) で終える)。
+        // 止める直前に、子が自分で落ちていた場合(別のコードで終わる)は、こちらが止めた終わりと取り違えずに、記録する
+        if ((_stopRequested && code == KilledExitCode) || !ChildExitReport.IsAbnormal(code))
+        {
+            _exitReported.TrySetResult();
+            return;
+        }
+
+        string stage;
+        string? hash;
+        lock (_workGate)
+        {
+            hash = _activeImageHash;
+            stage = !_ready ? ChildStages.Starting : hash is not null ? ChildStages.InRequest(_requestCount) : ChildStages.Idle;
+        }
+        _ = ReportAbnormalExitAsync(code, stage, hash);
+    }
+
+    private async Task ReportAbnormalExitAsync(int code, string stage, string? hash)
+    {
+        try
+        {
+            bool drained = await DrainOutputAsync().ConfigureAwait(false);
+            List<string> stderr;
+            lock (_logGate) stderr = [.. ChildExitReport.Tail(_errTail)];
+            // 読み切れなかったら、そう書く(終了の直前の行は、落ちた理由であることが多い。欠けを黙って記録しない。LogTailAfterExitAsync と同じ決まり)
+            if (!drained) stderr.Add(OutputIncompleteNote);
+            _log.Warning(ChildExitReport.Format(new ChildExit("llama-server", _pid, code, stage, hash, stderr)));
+        }
+        catch (Exception e)
+        {
+            // 記録できなくても、子の扱い(起動し直し・失敗の判断)は止めない。記録できなかったことは、残す
+            try { _log.Warning($"llama-server の異常終了(終了コード {NativeFailure.ExitCodeText(code)})を記録できなかった: {e.Message}"); }
+            catch (Exception) { /* ログ自体が書けない */ }
+        }
+        finally
+        {
+            _exitReported.TrySetResult();
+        }
     }
 
     private sealed class EarlyExitException : Exception
@@ -429,6 +547,7 @@ internal sealed class LlamaServer : IAsyncDisposable
             pid = _pid;
             if (!_process.HasExited)
             {
+                _stopRequested = true;   // これから kill する(終了コード -1 の終わりは、異常として記録しない。OnProcessExited)
                 try { _process.Kill(entireProcessTree: true); }
                 catch (InvalidOperationException) { /* もう終わっている */ }
                 catch (System.ComponentModel.Win32Exception e) { _log.Warning($"llama-server(pid {pid.ToString(CultureInfo.InvariantCulture)})を kill できなかった: {e.Message}"); }
@@ -438,6 +557,8 @@ internal sealed class LlamaServer : IAsyncDisposable
             {
                 await _process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
                 exited = true;
+                // すでに終わっていて、異常な終わりの記録を書いている途中なら、書き終わるのを待つ(ログとプロセスの破棄の前に、記録を落とさない)
+                await Task.WhenAny(_exitReported.Task, Task.Delay(_drainTimeout + TimeSpan.FromSeconds(1))).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -459,6 +580,9 @@ internal sealed class LlamaServer : IAsyncDisposable
                 try { _logWriter.Dispose(); } catch (IOException) { /* ログを閉じられなくても続ける */ }
             }
             _health.Dispose();
+            // 破棄のあとは終了コードを読めない。異常終了の記録(OnProcessExited)が、破棄と競っても読めるように、先に取っておく
+            try { if (_process.HasExited) Volatile.Write(ref _exitCodeBeforeDispose, _process.ExitCode); }
+            catch (InvalidOperationException) { /* 読めなければ、読めないまま */ }
             _process.Dispose();
         }
     }

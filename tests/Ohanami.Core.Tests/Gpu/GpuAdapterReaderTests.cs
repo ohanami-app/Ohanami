@@ -46,6 +46,23 @@ public sealed class GpuAdapterReaderTests
     }
 
     [Fact]
+    public void The_dedicated_memory_read_by_DXGI_and_DXCore_agree_for_the_same_luid()
+    {
+        RequireWindows();
+        var dxgi = DxgiReader.List();
+        foreach (var a in DxCoreReader.List(DxCoreReader.AttributeD3D12Graphics).Where(a => a.IsHardware == true && a.DedicatedBytes is not null))
+            Assert.Equal(a.DedicatedBytes!.Value, dxgi.First(d => d.Luid == a.Luid).DedicatedBytes);   // DXGI の構造体の欄の並びが合っている印
+    }
+
+    [Fact]
+    public void The_DXGI_description_struct_has_the_size_of_the_native_one()
+    {
+        RequireWindows();
+        // DXGI_ADAPTER_DESC1: WCHAR[128] 256 + uint 4 つ 16 + SIZE_T 3 つ 24 + LUID 8 + Flags 4 + 詰め 4 = 312(x64)
+        Assert.Equal(312, System.Runtime.InteropServices.Marshal.SizeOf<DxgiReader.Desc1>());
+    }
+
+    [Fact]
     public void Hardware_adapters_answer_the_properties_the_rule_needs_and_the_values_make_sense()
     {
         RequireWindows();
