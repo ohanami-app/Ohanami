@@ -35,7 +35,7 @@ DXCore の D3D12 のグラフィックスの一覧から、次の順で 1 つ選
 次の物は、決めて、そのままにしている(止める側に倒す・今は困らない、という判断)。
 
 - 線なしで選ぶ(特徴ベクトルを作る段)ときも、専用メモリに答えない GPU は止める。専用メモリの大きさは、内蔵でない GPU の中から選ぶ規則(3)の入力なので、答えが無いまま選ぶと、どれを取ったか言えない。止めて理由を言う。
-- `dxgi.dll`・`dxcore.dll` の `DllImport` は、DLL の検索先を絞らない(`DefaultDllImportSearchPaths` を付けない)。既存の `DllImport`(ORT・CUDA の読み込みなど)も同じ作りで、同梱の DLL の置き場所は 0053 が見張っている。Windows が持つ 2 つの DLL だけを、ここで足して絞ると、読み込みの作りが 2 通りになる。
+- `dxgi.dll`・`dxcore.dll` の `DllImport` は、DLL の検索先を絞らない(`DefaultDllImportSearchPaths` を付けない)。既存の `DllImport`(ORT・DirectML の読み込みなど)も同じ作りで、同梱の DLL の置き場所は 0053 が見張っている。Windows が持つ 2 つの DLL だけを、ここで足して絞ると、読み込みの作りが 2 通りになる。
 - 同じ名前で LUID が違うアダプター(上の 2 番)が、選んだ GPU の名前と重なっても、名前の突き合わせだけでは守りにならない。守りは LUID で、名前は、LUID が付け替わったときの食い違いに気づくための補助である。
 - DXGI の番号 N のアダプターの LUID が、ORT が実際に動かす GPU の LUID であることは、DirectML の `device_id` の仕様(`EnumAdapters1` の番号)による。この PC の 2 番の別のアダプターで試した結果は、無い。
 - `GpuSelector.NoMinimum` は 0 で、線として 0 を渡した呼び出しと区別が付かない。どちらも「線なし」という同じ意味なので、害は無い。

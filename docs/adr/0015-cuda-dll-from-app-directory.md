@@ -2,7 +2,7 @@
 
 状態: 採用
 
-画像の側の CUDA と cuDNN の部分は、0055 が置き換えた(画像の埋め込みは DirectML になった)。検索パスの設定・事前検査・自己検査の作りは、0055 も引き継いで使っている。
+CUDA と cuDNN の DLL は、もう同梱しない。画像の側は 0055 が(画像の埋め込みは DirectML)、VLM の側は 0057 が(llama-server は Vulkan 版)置き換えた。本文のうち、CUDA・cuDNN の DLL に関する項(配置の一覧・必須のロードの一覧・Toolkit 系の `nv*` の検査・cuBLAS の共有・常設のチェック)は、CUDA のときの記録で、今のビルドに該当する物は無い。今も使われているのは、検索パスの設定・事前検査・自己検査の作りで、0055 が引き継いでいる。
 
 ## 背景
 
@@ -32,7 +32,7 @@ CUDA 系の DLL は、PATH に頼らず、アプリ自身のディレクトリ�
 
    これらは、どこから読まれても(System32 でも)、アプリのディレクトリの下でなければ違反である。それ以外の `nv*`(ドライバ・オーバーレイの部品)は、報告の一覧には載せるが、違反にしない。`nvcudart` は対象に入れない(ドライバ側の `nvcudart_hybrid64.dll` と名前が重なる。Toolkit の cudart は `cudart64_*` で、`cu*` として検査される)。Run のあとに、必ずロードされているはずの DLL(`onnxruntime.dll`・`onnxruntime_providers_cuda.dll`・`cublas64_*`・`cudnn64_*`)がロードされているかも確かめる。`cudart` は必須に含めない(ONNX Runtime 1.31.1 の CUDA EP は、cudart をロードしない。ONNX Runtime に静的に入っていると推定しているが、中身は見ていない)。
 6. **結果の記録**: ロードされた DLL の名前・版・パスと ONNX Runtime の版を `SelfCheckReport` にして、状態(`IndexState.Engine`)に出し、ログに書き、`runs.runtime_json`(0006)に入れる。検査に失敗したら、エンジンは `Failed` になり、ジョブは 1 枚も書かずに止まる。
-7. **常設のチェック**: `tools/run-app-without-cuda-path.ps1` で、PATH から CUDA 系の DLL があるディレクトリを外してアプリを起動する。外す対象はディレクトリ名でなく、中身で判定する(`cudart64_*`・`cublas*`・`cudnn*`・`cufft*`・`curand*`・`cusolver*`・`cusparse*`・`nvrtc*`・`nvJitLink*` のどれかがあるディレクトリ)。ドライバの `nvcuda.dll` は対象にしない。外した PATH は、起動する子プロセスの環境だけに設定する。手動の確認は、このスクリプトで起動する。
+7. **常設のチェック**: `tools/run-app-without-cuda-path.ps1` で、PATH から CUDA 系の DLL があるディレクトリを外してアプリを起動する。外す対象はディレクトリ名でなく、中身で判定する(`cudart64_*`・`cublas*`・`cudnn*`・`cufft*`・`curand*`・`cusolver*`・`cusparse*`・`nvrtc*`・`nvJitLink*` のどれかがあるディレクトリ)。ドライバの `nvcuda.dll` は対象にしない。外した PATH は、起動する子プロセスの環境だけに設定する。手動の確認は、このスクリプトで起動する。CUDA の DLL を同梱しなくなったので、このスクリプトは無い。
 
 ## 検討した案
 

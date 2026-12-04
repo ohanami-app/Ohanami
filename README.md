@@ -2,7 +2,7 @@
 
 # Ohanami
 
-Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. Ohanami is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and an NVIDIA RTX GPU with 8 GB of VRAM or more. The documentation and the code comments are in Japanese.
+Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. Ohanami is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and a discrete GPU with 8 GB or more of dedicated video memory that supports Vulkan 1.2 or later. I have only verified it on an RTX 3070, not on a standalone Radeon. The documentation and the code comments are in Japanese.
 
 ゲームのスクリーンショットを、セリフ・場面の文脈・見た目で探せる、Windows 向けのアプリです。外部のサービスは使わず、画像・検索語・インデックスは PC の中に置きます。
 
@@ -49,8 +49,8 @@ Ohanami is a local-only screenshot search app for Windows, made for game screens
 | 項目 | 必要なもの |
 |---|---|
 | OS | Windows 11(64 ビット) |
-| GPU | NVIDIA の GPU で、Turing 以降 (GTX 16 系・RTX 20 系以降)。GTX 10 系では動きません。確かめたのは RTX 3070 だけです。VRAM は 8GB 以上。NVIDIA 以外の GPU では動きません |
-| NVIDIA のドライバ | R580 以降 (Windows の版の数字では 580.xx / 581.xx 以降)。NVIDIA の資料では、CUDA 13 の最低が R580 です (Windows の具体の版は書かれていません)。開発では 610.88 で確かめていて、それより古い版では確かめていません。新しいほうが安全です |
+| GPU | 専用のビデオメモリが 8GB 以上の GPU で、Vulkan 1.2 以上に対応したもの。確かめたのは RTX 3070 です。単体の Radeon では確かめていません。内蔵 GPU だけの PC では、動きません(止まって、理由を出します)。専用のビデオメモリが 7GiB に満たない GPU では、テキスト検索のインデックスだけが作れません |
+| GPU のドライバ | Vulkan 1.2 以上に対応した GPU とドライバ。ドライバの最低の版は、確かめていません。確かめたのは、NVIDIA の 610.88 です |
 | メモリ | 16GB 以上 |
 | ディスクの空き | アプリの展開後が約 0.3GB、モデルが約 10.8GB(下の「最初の起動」)。インデックスとサムネイルの分は、画像の枚数に応じて増えます |
 
@@ -151,7 +151,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 ## データの置き場と、消し方
 
-アプリが作るデータは、`%LOCALAPPDATA%\Ohanami` に置きます(エクスプローラーのアドレス欄に貼ると開けます)。置く場所を環境変数 `OHANAMI_DATA_DIR` で変えたときは、そちらです。Ohanami のコードが書くデータは、この下だけです(モデルのファイルを、この外に置いたときを除きます。下の表の最後の行)。レジストリ・スタートアップ・アプリのフォルダには、書きません。ただし、組み込みの部品(SQLite・CUDA・ONNX Runtime・DirectML・llama-server)が、自分で書く物は、確かめていません(0052)。
+アプリが作るデータは、`%LOCALAPPDATA%\Ohanami` に置きます(エクスプローラーのアドレス欄に貼ると開けます)。置く場所を環境変数 `OHANAMI_DATA_DIR` で変えたときは、そちらです。Ohanami のコードが書くデータは、この下だけです(モデルのファイルを、この外に置いたときを除きます。下の表の最後の行)。レジストリ・スタートアップ・アプリのフォルダには、書きません。ただし、組み込みの部品(SQLite・ONNX Runtime・DirectML・llama-server)が、自分で書く物は、確かめていません(0052)。
 
 | 場所 | 中身 |
 |---|---|

@@ -280,7 +280,7 @@ public sealed class ProcessVramTests
         var map = new Dictionary<GpuInstance, long>
         {
             [new GpuInstance(100, AdapterA)] = 50 * MiB,                  // 終わったはずの llama-server に、インスタンスが残っている
-            [new GpuInstance(999, AdapterA)] = 2300 * MiB,                // ベンチ自身(ORT の CUDA のセッション)
+            [new GpuInstance(999, AdapterA)] = 2300 * MiB,                // ベンチ自身(ORT のセッション)
             [new GpuInstance(999, AdapterB)] = 4 * MiB,
             [new GpuInstance(5, AdapterA)] = 9000 * MiB,                  // 関係ないプロセス
         };

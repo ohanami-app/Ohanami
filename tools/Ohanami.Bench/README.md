@@ -10,7 +10,7 @@
 
 ```
 # 環境変数: OHANAMI_IMAGES_DIR = 画像のフォルダ(読み取りだけ)、OHANAMI_MODELS_DIR = models/ に当たるディレクトリ
-# ビルドに OHANAMI_RUNTIME_DIR(CUDA の実行時の DLL の置き場。App と同じ)が要る
+# ビルドに OHANAMI_RUNTIME_DIR(`runtime/` の置き場。App と同じ)が要る
 dotnet run --project tools/Ohanami.Bench -- run --label before-change   # 走査・埋め込み(済みは再利用)・測定・保存。基準線があれば比較まで
 dotnet run --project tools/Ohanami.Bench -- baseline                    # 直近の run を基準線にする
 dotnet run --project tools/Ohanami.Bench -- compare                     # 基準線と直近の run を比べ、下がったクエリを一覧にする
@@ -175,7 +175,7 @@ llama-server の VRAM は、**プロセスごとの値**で見る: Windows の�
 - `gpu-process-memory`: カウンタを 1 回読んで、(pid, アダプタ)ごとに一覧する。2 つ以上のアダプタで 0 でない値を持つプロセスも並べる(GPU は使わない)。読み取りが動くかの確認(`vlm-full`・`vlm-check` の前に実行するとよい)。読めなければ終了コード 7。
 - 200ms より短いピークは取れない(`nvidia-smi` の方式と同じ限界)。
 - 留意: このカウンタの値は、他のプロセスでは「いま VRAM に載っている量」と一致しないことがある(dwm が 8GB のカードより大きい 9.3GB と出た。同じアダプタの 1 つのインスタンスの値で、アダプタをまたぐ合計ではない)。llama-server は 6,056MiB で、`nvidia-smi` の `memory.used`(7,039MiB)− 他のプロセスの分(約 1,000〜1,100MiB)と合った(この確認は 1 回だけ)。実機の vlm-check big で、プロセスごとの値と GPU 全体の差を並べて見る。
-- vlm-full の一時停止の確認 B の合否は GPU 全体 − 起動前 ≤ 700MiB。そのうえで参考として、(a) llama-server だった pid のインスタンスが残っていないか、(b) ベンチ自身(ORT の CUDA のセッション)の Dedicated Usage を report に並べる(合否には使わない。どの値なら解放と言えるかの線は、データを見てから決める)。
+- vlm-full の一時停止の確認 B の合否は GPU 全体 − 起動前 ≤ 700MiB。そのうえで参考として、(a) llama-server だった pid のインスタンスが残っていないか、(b) ベンチ自身(ORT のセッション)の Dedicated Usage を report に並べる(合否には使わない。どの値なら解放と言えるかの線は、データを見てから決める)。
 
 ## 1030 枚の通し(GPU を約 3.3〜4.4 時間使う)
 
@@ -277,7 +277,7 @@ DB は読み取り専用で開くので、App が動いていてもよい。App 
 
    ```
    $env:OHANAMI_DATA_DIR = "$env:LOCALAPPDATA\Ohanami\sleep-check"
-   pwsh tools/run-app-without-cuda-path.ps1
+   src\Ohanami.App\bin\Debug\net10.0-windows\win-x64\Ohanami.App.exe
    ```
 
    データ(`ohanami.db`・`logs\`・`llama-server.pid`)が、`%LOCALAPPDATA%\Ohanami\sleep-check\` にできる。

@@ -20,7 +20,7 @@
 pwsh tools/runtime/Get-Runtime.ps1
 ```
 
-- `runtime/llama.cpp/b12110-vulkan/`(llama.cpp の Vulkan 版)を取る。zip の SHA-256 と、置くファイルの SHA-256(`tools/release/allowed-files.tsv`)を確かめ、1 つでも違えば止まる。
+- `runtime/llama.cpp/b12110-vulkan/`(llama.cpp の Vulkan 版)を取る(zip で約 38MB。置くのは約 85MiB)。zip の SHA-256 と、置くファイルの SHA-256(`tools/release/allowed-files.tsv`)を確かめ、1 つでも違えば止まる。
 - `models/ViT-SO400M-16-SigLIP2-384__ohanami/textual/tokenizer.json`(約 34MB)を取る。SHA-256 は `models/MANIFEST.tsv` と同じで、テストも、これで確かめる。
 - VC++ ランタイムの 5 つの DLL(`runtime/vcruntime/14.44.35211_x64/`)は、取らない。Visual Studio 2022 または Build Tools の、再配布のフォルダから、表と SHA-256 が同じ物を探して写す。見つからなければ、取り方を案内して終了コード 1 で止まる。
 - 置き場に、同じ名前で中身の違うファイルがあれば止まる(`-Force` で上書き)。そろっていれば、何も取らない。`-SkipRuntime`・`-SkipTokenizer`・`-SkipVc` で、一部を省ける(`Get-Help tools/runtime/Get-Runtime.ps1` に、オプションの一覧がある)。
@@ -50,7 +50,7 @@ dotnet test --project tests/Ohanami.Core.Tests --filter-trait "Category=Private"
 |---|---|---|
 | (なし) | 通常のテスト。合成したデータで、仕組みが正しく動くかを見る(検索の精度は測らない) | `tokenizer.json`(上。無ければ**失敗**する。skip しない) |
 | `Model` | モデルの実物(4.58GB)のハッシュ検証と、CPU での埋め込みが Python の参照と一致すること、補正の μ(ADR 0051)を参照の語の一覧から作り直した値が、生成ソースと合うこと | `models/ViT-SO400M-16-SigLIP2-384__ohanami/` の 4 ファイル一式(下) |
-| `Gpu` | 画像エンコーダ(GPU)の作成・自己検査・参照との一致・Dispose 後の VRAM、実物の llama-server の起動 | 下の環境変数と、空いている NVIDIA GPU。実物のモデル(Qwen3-VL。下) |
+| `Gpu` | 画像エンコーダ(GPU)の作成・自己検査・参照との一致・Dispose 後の VRAM、実物の llama-server の起動 | 下の環境変数と、空いている GPU(専用の VRAM が 8GB 以上)。実物のモデル(Qwen3-VL。下) |
 | `Private` | 手元の画像(私物。コミットしない)での前処理の補助確認 | 環境変数 `OHANAMI_PRIVATE_IMAGES`、`OHANAMI_PRIVATE_HASHES`。無ければ skip |
 
 失敗と skip の使い分け: リポジトリから取れる、あるはずのもの(`tokenizer.json`)が無いときは、通ったことにせず失敗にする。そのマシンにしか無いもの(私物の画像・実物のモデル・GPU・時間の測定)を使うテストは、環境変数で選んだときだけ動き、選ばないと skip する。
