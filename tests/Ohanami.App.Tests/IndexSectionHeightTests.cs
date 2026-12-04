@@ -60,6 +60,7 @@ public sealed class IndexSectionHeightTests
             null, null, @"C:\synthetic\" + LongName, 0.08, TimeSpan.FromHours(34) + TimeSpan.FromMinutes(30)), 0),
         new("09 準備中(特徴ベクトル検索)", State(IndexRunState.Running, JobKind.Embed, Mixed(0, 0, 1030, 0, 0), new EngineStatus(EnginePhase.Checking, null, null)), 0),
         new("10 準備中(テキスト検索)", State(IndexRunState.Running, JobKind.Vlm, Mixed(1030, 0, 1030, 0, 0), new EngineStatus(EnginePhase.Checking, null, null)), 0),
+        new("10b 立て直し中(特徴ベクトル検索)", State(IndexRunState.Running, JobKind.Embed, Mixed(0, 0, 1030, 0, 0), new EngineStatus(EnginePhase.Recovering, LongReasonA, null)), 0),
         new("11 止まった(失敗)・長い理由 2 つ", State(IndexRunState.Failed, JobKind.Vlm, [Stg(Stage.Embed, done: 1030), Stg(Stage.Ocr, pending: 1030), Stg(Stage.Caption, pending: 1030)],
             new EngineStatus(EnginePhase.Failed, LongReasonA, null), null, null, null, null, LongReasonB, 12), 0),
         new("12 止まった(失敗)・準備の理由なし・止まった原因だけ", State(IndexRunState.Failed, JobKind.Vlm, Done(1030), null, null, null, null, null, LongReasonB), 0),

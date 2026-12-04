@@ -117,6 +117,7 @@ public sealed class WordRulesGuardTests
             c.Add("ProcessingWords.StageNameLong", ProcessingWords.StageNameLong(job));
             c.Add("ProcessingWords.RunningLine", ProcessingWords.RunningLine(job));
             c.Add("ProcessingWords.PreparingLine", ProcessingWords.PreparingLine(job));
+            c.Add("ProcessingWords.RecoveringLine", ProcessingWords.RecoveringLine(job));
             c.Add("ProcessingWords.PrepareFailedPrefix", ProcessingWords.PrepareFailedPrefix(job));
         }
         c.Add("ProcessingWords.SkippedImagesLine", ProcessingWords.SkippedImagesLine(3));

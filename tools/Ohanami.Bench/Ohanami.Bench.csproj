@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ohanami.Core\Ohanami.Core.csproj" />
+    <!-- 画像の埋め込みは子プロセス(ADR 0056)。Embed を流すと Ohanami.Embedder.exe を起こすので、exe がベンチの出力に入るようにする -->
+    <ProjectReference Include="..\..\src\Ohanami.Embedder\Ohanami.Embedder.csproj" />
   </ItemGroup>
 
   <ItemGroup>
