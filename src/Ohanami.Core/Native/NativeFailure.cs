@@ -21,7 +21,7 @@ namespace Ohanami.Core.Native;
 /// <item><b>アプリのフォルダの DLL が読めない</b>: ORT は、ネイティブの DLL が読めないと <see cref="TypeInitializationException"/> の中に <see cref="DllNotFoundException"/> が入る(外側の文では、どの DLL か分からない)。
 ///   llama-server は、DLL が読めないと、何も出さずに終了コード 0xC0000135(STATUS_DLL_NOT_FOUND)で終わる。</item>
 /// </list>
-/// 詳細(CUDA の失敗番号・元の例外)は、内側の例外に残る(ログに出る)。文は画面にそのまま出る(<c>UiText.Plain</c> は、この文を変えない)。
+/// 詳細(ネイティブの失敗番号・元の例外)は、内側の例外に残る(ログに出る)。文は画面にそのまま出る(<c>UiText.Plain</c> は、この文を変えない)。
 /// </summary>
 internal static class NativeFailure
 {

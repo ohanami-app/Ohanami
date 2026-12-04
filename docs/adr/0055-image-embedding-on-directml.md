@@ -36,7 +36,7 @@ DirectML(DirectX 12 経由で、AMD・Intel・NVIDIA の GPU で機械学習を�
 
 - **GPU を使えないときの文**: 「GPU を使えません」の文から、NVIDIA の名前を外す。形は、止める文の決まり(0047)のとおり「{使えないもの}を使えません。{すべきこと} ({細部})」。細部は、ORT・Windows が返した文をそのまま残す。
 - **診断の出力**: DirectML も ETW の診断イベントを出す。止める手段は見つけておらず、止めずに README に書く(0053)。
-- **残すもの(CUDA 側)**: VLM の `llama-server`(llama.cpp の CUDA 版)は、今も CUDA のランタイム(`cudart`・`cublas`・`cublasLt`)を使う。これらと、`llama-server` の置き場の設定(`OhanamiLlamaDir`)は、VLM の実行の仕組みを替えるときまで残す。外したのは、cuDNN と、ORT の CUDA 版の DLL だけ。
+- **VLM 側**: この決定が外すのは、cuDNN と、ORT の CUDA 版の DLL。`llama-server` は Vulkan 版で、CUDA のランタイムは使わない(0057)。
 
 ## 検討した案
 
@@ -99,7 +99,7 @@ GPU のほかのアプリが VRAM を多く使っている状態(約 4.5GiB)で�
 
 ## 結果
 
-- 画像の特徴ベクトルが、GPU の会社を問わず、Windows の DirectML が使える GPU で作れる。zip から cuDNN(約 488MiB)と ORT の CUDA 版の DLL が減る。NVIDIA の規約を配る DLL は、`llama-server` が使う `cudart`・`cublas`・`cublasLt` だけになる(VLM の実行の仕組みを替えるまで)。
+- 画像の特徴ベクトルが、GPU の会社を問わず、Windows の DirectML が使える GPU で作れる。zip から cuDNN(約 488MiB)と ORT の CUDA 版の DLL が減る。NVIDIA の規約を配る DLL は無い(`llama-server` が Vulkan 版。0057)。
 - 速さは CUDA と同じ(1 枚約 79ms)。専用 VRAM は約 2.2GiB から約 1.7GiB に減り、破棄で全部戻る。
 - ORT の版は 1.24.4 で止まる。ORT の新しい版の機能・修正は、取り込めない。
 - GPU に載らないノードが入ったモデルは、セッションが作れず止まる(`disable_cpu_ep_fallback`)。モデルを替えるときは、opset と、DML EP で扱える演算を確かめる。

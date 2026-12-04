@@ -8,7 +8,7 @@ Ohanami をソースからビルドして、テストを回し、変更を出す
 |---|---|
 | OS | Windows 11(64 ビット)。WPF のアプリなので、Windows 以外ではビルドできません |
 | .NET SDK | `global.json` が決める版(10.0.404。これと同じ版だけが使えます) |
-| GPU | 通常のビルドとテストには要りません。アプリを動かす・GPU のテスト・検索のベンチには、NVIDIA の RTX 系(VRAM 8GB 以上)が要ります |
+| GPU | 通常のビルドとテストには要りません。アプリを動かす・GPU のテストには、専用の VRAM が 8GB 以上の GPU が要ります(確かめたのは RTX 3070 です)。検索のベンチ(`tools/Ohanami.Bench`)の VRAM の計測は `nvidia-smi` を使うので、その部分は NVIDIA の GPU が要ります |
 | `runtime/` | 同梱する DLL(llama.cpp の Vulkan 版・VC++ ランタイム)。Git に入れないので、自分で置きます(下) |
 | `models/` | モデルのファイル。Git に入れません。通常のテストが要るのは、トークナイザの 1 ファイルだけです(下) |
 | Visual Studio 2022 17.14 系(Community か Build Tools。「MSVC v143 - VS 2022 C++ x64/x86 ビルド ツール」を入れる) | 同梱する VC++ ランタイムの 5 つの DLL を、その再配布のフォルダから写します(版 14.44.35211.0。SHA-256 が `tools/release/allowed-files.tsv` と同じ物) |
@@ -17,7 +17,7 @@ Ohanami をソースからビルドして、テストを回し、変更を出す
 
 NuGet のパッケージは、ビルドのときに取れます(`nuget.org` に接続できること)。
 
-clone したら、最初に 1 回、次を動かします。下の `runtime/` の 3 つと、通常のテストに要る `models/` のトークナイザを、一次の配布元から取り、SHA-256 を確かめて置きます(約 1.9GB を取ります。VC++ ランタイムだけは、Visual Studio 2022 の再配布のフォルダから写します。詳しくは [tests/README.md](tests/README.md))。
+clone したら、最初に 1 回、次を動かします。下の `runtime/` の 2 つと、通常のテストに要る `models/` のトークナイザを、一次の配布元から取り、SHA-256 を確かめて置きます(約 72MB を取ります。VC++ ランタイムだけは、Visual Studio 2022 の再配布のフォルダから写します。詳しくは [tests/README.md](tests/README.md))。
 
 ```
 pwsh tools/runtime/Get-Runtime.ps1

@@ -10,14 +10,14 @@ Windows 向けのローカル完結型スクリーンショット検索アプリ
 
 - .NET 10 / C#
 - UI: WPF。XAML も Binding も使わず、すべてコードで組む(Web 系のフロントエンド、MAUI、WinUI は使わない)
-- 画像埋め込み: SigLIP2 多言語モデルの ONNX を、ONNX Runtime(DirectML EP)でプロセス内実行する
-- VLM: llama.cpp の `llama-server.exe` を同梱し、子プロセスとして起動・停止する(Ollama は使わない)
+- 画像埋め込み: SigLIP2 多言語モデルの ONNX を、ONNX Runtime(DirectML EP)で動かす。セッションは子プロセス `Ohanami.Embedder.exe` に置き、アプリは異常を待ってやり直す(ADR 0056)
+- VLM: llama.cpp の Vulkan 版 `llama-server.exe` を同梱し、子プロセスとして起動・停止する(Ollama は使わない)。使う GPU はアプリが選ぶ(ADR 0054・0057)
 - 画像のデコード: SkiaSharp。リサイズは自前
 - DB: SQLite(Microsoft.Data.Sqlite)
   - 全文検索: FTS5 + `unicode61`。日本語は C# 側で文字 bigram に分割してから投入する
   - ベクトル: sqlite-vec は使わず、普通の表に入れてメモリ上で総当たりする(1 万件で約 46MB)。件数が増えて必要になったら sqlite-vec に替える
 - テスト: xunit.v3 を Microsoft.Testing.Platform で動かす(`global.json`)
-- 対象環境: Windows 11 / NVIDIA RTX、VRAM 8GB 以上、RAM 16GB 以上(開発機は RTX 3070 8GB / RAM 64GB)
+- 対象環境: Windows 11、専用の VRAM が 8GB 以上で Vulkan 1.2 以上に対応した GPU、RAM 16GB 以上(確かめたのは RTX 3070 8GB。単体の Radeon では確かめていない。開発機は RTX 3070 8GB / RAM 64GB)
 
 ## ソリューションの構成
 
@@ -44,7 +44,7 @@ tools/
   runtime/                  ビルドとテストに要る runtime/ のファイルと tokenizer.json を、一次の配布元から取って置く PowerShell(Get-Runtime.ps1)
   icon/                     アプリのアイコンの原本(assets/icon/ohanami-icon.png)から、icon.ico と README 用の画像を作り直す PowerShell(New-AppIcon.ps1)
 .github/workflows/          配布の zip を GitHub のランナーで作る・下書きの Release を公開するワークフロー(手で動かす。ADR 0048)
-build/                      ビルドの共通の部品(llama.cpp と VC++ ランタイムの DLL を実行ファイルの隣に置く。Release の PathMap でビルドした PC のパスを DLL に残さない)
+build/                      ビルドの共通の部品(DirectML.dll・llama.cpp・VC++ ランタイムの DLL を実行ファイルの隣に置く。Release の PathMap でビルドした PC のパスを DLL に残さない)
 spikes/                     使い捨ての検証コード。ソリューションには入っていない
 models/                     モデルのファイル。`MANIFEST.tsv` 以外は Git に入れない
 runtime/                    同梱するバイナリ(llama.cpp の Vulkan 版・VC++ ランタイム)。Git に入れない

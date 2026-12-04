@@ -10,17 +10,16 @@
 
 ```
 dotnet build src/Ohanami.App
-pwsh tools/run-app-without-cuda-path.ps1
+src\Ohanami.App\bin\Debug\net10.0-windows\win-x64\Ohanami.App.exe
 ```
 
-`tools/run-app-without-cuda-path.ps1` は、PATH から CUDA の DLL があるディレクトリを外して(子プロセスの環境だけ)App を起動する。
-開発機は PATH に CUDA Toolkit があり、同梱し忘れた DLL が PATH から黙って読まれて、問題が隠れる(ADR 0015)。**手動確認は、いつもこのスクリプトで起動する**。
+ビルドした exe を、そのまま起動する。
 
 | 環境変数 | 意味 |
 |---|---|
 | `OHANAMI_DATA_DIR` | データ(`ohanami.db`・`thumbs\`・`logs\`・`llama-server.pid`)の置き場。既定は `%LOCALAPPDATA%\Ohanami` |
 | `OHANAMI_MODELS_DIR` | `models/` に当たるフォルダ |
-| `OHANAMI_RUNTIME_DIR` | `runtime/` に当たるフォルダ(ビルドが llama.cpp の DLL を探す場所。`llama-server.exe` も、ここから使える) |
+| `OHANAMI_RUNTIME_DIR` | `runtime/` に当たるフォルダ(ビルドが DLL を探す場所。`llama-server.exe` も、ここから使える) |
 
 普段のデータを混ぜたくないときは、先に `$env:OHANAMI_DATA_DIR = 'D:\tmp\ohanami-try'` を設定してから起動する。
 モデルのファイルが無いと、セットアップの画面が出る(README の「最初の起動」)。以下は、モデルがそろっているものとする。

@@ -2,7 +2,7 @@
 
 # Ohanami
 
-Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. Ohanami is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and an NVIDIA RTX GPU with 8 GB of VRAM or more. The documentation and the code comments are in Japanese.
+Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. Ohanami is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and a discrete GPU with 8 GB or more of dedicated video memory that supports Vulkan 1.2 or later. It has only been verified on an RTX 3070, not on a standalone Radeon. The documentation and the code comments are in Japanese.
 
 ゲームのスクリーンショットを、セリフ・場面の文脈・見た目で探せる、Windows 向けのアプリです。外部のサービスは使わず、画像・検索語・インデックスは PC の中に置きます。
 
@@ -49,8 +49,8 @@ Ohanami is a local-only screenshot search app for Windows, made for game screens
 | 項目 | 必要なもの |
 |---|---|
 | OS | Windows 11(64 ビット) |
-| GPU | NVIDIA の GPU で、Turing 以降 (GTX 16 系・RTX 20 系以降)。GTX 10 系では動きません。確かめたのは RTX 3070 だけです。VRAM は 8GB 以上。NVIDIA 以外の GPU では動きません |
-| NVIDIA のドライバ | R580 以降 (Windows の版の数字では 580.xx / 581.xx 以降)。NVIDIA の資料では、CUDA 13 の最低が R580 です (Windows の具体の版は書かれていません)。開発では 610.88 で確かめていて、それより古い版では確かめていません。新しいほうが安全です |
+| GPU | 専用のビデオメモリが 8GB 以上の GPU で、Vulkan 1.2 以上に対応したもの。確かめたのは RTX 3070 です。単体の Radeon では確かめていません。内蔵 GPU だけの PC では、動きません(止まって、理由を出します)。専用のビデオメモリが 7GiB に満たない GPU では、テキスト検索のインデックス(VLM の段)が作れず、止まります。特徴ベクトルの段が動くかは、確かめていません |
+| GPU のドライバ | Vulkan 1.2 以上に対応した GPU とドライバ。ドライバの最低の版は、確かめていません。確かめたのは、NVIDIA の 610.88 です |
 | メモリ | 16GB 以上 |
 | ディスクの空き | アプリの展開後が約 0.3GB、モデルが約 10.8GB(下の「最初の起動」)。インデックスとサムネイルの分は、画像の枚数に応じて増えます |
 
@@ -122,7 +122,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 1. 「追加…」で、スクリーンショットのフォルダを登録します。
 2. 「インデックス作成を開始」を押します。先に、特徴ベクトル検索のインデックスが作られ(開発機の RTX 3070 で、1 枚約 80 ミリ秒の目安です)、それが済めば特徴ベクトル検索が使えます。
-3. そのあと、テキスト検索のインデックスが、裏で作られます。こちらは時間がかかり、開発機で 1 枚が約 12〜13 秒、1 万枚で約 36 時間でした(手元の画像で測った目安です。詳しくは `docs/adr/0018-vlm-qwen3-vl-8b.md`)。ゲームの前には「一時停止」を押すと GPU が空きます。「再開」で続きから作ります。
+3. そのあと、テキスト検索のインデックスが、裏で作られます。こちらは時間がかかり、開発機で 1 枚が約 12〜13 秒、1 万枚で約 36 時間でした(手元の画像で、llama.cpp の CUDA 版で測った目安です。今の Vulkan 版は、その測定で 3〜5% 遅くなりました。詳しくは `docs/adr/0018-vlm-qwen3-vl-8b.md`)。ゲームの前には「一時停止」を押すと GPU が空きます。「再開」で続きから作ります。
 4. 検索欄に言葉を入れて探します。
 
 起動し直した直後は、インデックスを作りません。「インデックス作成を開始」を押すと作り始め、一度始めると、新しいスクリーンショットが増えたときも続けて作ります(状態は「待機中」と出ます)。
@@ -151,7 +151,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 
 ## データの置き場と、消し方
 
-アプリが作るデータは、`%LOCALAPPDATA%\Ohanami` に置きます(エクスプローラーのアドレス欄に貼ると開けます)。置く場所を環境変数 `OHANAMI_DATA_DIR` で変えたときは、そちらです。Ohanami のコードが書くデータは、この下だけです(モデルのファイルを、この外に置いたときを除きます。下の表の最後の行)。レジストリ・スタートアップ・アプリのフォルダには、書きません。ただし、組み込みの部品(SQLite・CUDA・ONNX Runtime・DirectML・llama-server)が、自分で書く物は、確かめていません(0052)。
+アプリが作るデータは、`%LOCALAPPDATA%\Ohanami` に置きます(エクスプローラーのアドレス欄に貼ると開けます)。置く場所を環境変数 `OHANAMI_DATA_DIR` で変えたときは、そちらです。Ohanami のコードが書くデータは、この下だけです(モデルのファイルを、この外に置いたときを除きます。下の表の最後の行)。レジストリ・スタートアップ・アプリのフォルダには、書きません。ただし、組み込みの部品(SQLite・ONNX Runtime・DirectML・llama-server)が、自分で書く物は、確かめていません(0052)。
 
 | 場所 | 中身 |
 |---|---|
