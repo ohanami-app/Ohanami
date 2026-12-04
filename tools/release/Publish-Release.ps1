@@ -117,7 +117,7 @@ function Get-Label([string]$rel) {
     $name = [System.IO.Path]::GetFileName($rel)
     if ($rel -eq 'LICENSE' -or $rel -eq 'THIRD-PARTY-NOTICES.md' -or $rel -match '^licenses/' -or $repositoryPathOf.ContainsKey($rel)) { return 'repository' }
     if ($rel -notmatch '/' -and $name -match '^Ohanami\.((App|Embedder)\.(exe|dll|deps\.json|runtimeconfig\.json)|Core\.dll)$') { return 'ohanami' }
-    if ($name -match '^(msvcp140|msvcp140_1|msvcp140_atomic_wait|vcruntime140|vcruntime140_1)\.dll$') { return 'vc++ ランタイム (Visual Studio 2022 の再配布ファイル)' }
+    if ($name -match '^(msvcp140|msvcp140_1|msvcp140_atomic_wait|vcruntime140|vcruntime140_1)\.dll$') { return 'vc++ ランタイム (VC++ 再配布パッケージの DLL)' }
     if ($name -match '^(llama-server\.exe|llama.*\.dll|mtmd\.dll|ggml.*\.dll|libomp\.dll)$') { return 'llama.cpp' }
     if ($name -match '^onnxruntime.*\.dll$') { return 'onnxruntime (NuGet)' }
     if ($name -eq 'DirectML.dll') { return 'directml (NuGet)' }

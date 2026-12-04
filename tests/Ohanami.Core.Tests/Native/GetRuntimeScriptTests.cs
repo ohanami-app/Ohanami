@@ -70,6 +70,7 @@ public sealed class GetRuntimeScriptTests
         [
             "https://github.com/ggml-org/llama.cpp/releases/download/",
             "https://huggingface.co/timm/ViT-SO400M-16-SigLIP2-384/resolve/",
+            "https://download.visualstudio.microsoft.com/download/pr/",                            // VC++ の再配布パッケージ(Microsoft の配布元)
         ];
         List<string> urls = [.. Regex.Matches(script, @"https?://[^\s'""`)]+").Select(m => m.Value)];
         Assert.NotEmpty(urls);
@@ -79,7 +80,52 @@ public sealed class GetRuntimeScriptTests
             Assert.Contains(allowedPrefixes, p => url.StartsWith(p, StringComparison.Ordinal));
         }
 
-        // zip(1 つ)に、SHA-256 の定数がある。tokenizer と合わせて 2 つ
-        Assert.Equal(2, Regex.Matches(script, @"Sha256 = '[0-9a-f]{64}'").Count);
+        // zip(1 つ)と VC++ の再配布パッケージ(1 つ)に、SHA-256 の定数がある。tokenizer と合わせて 3 つ
+        Assert.Equal(3, Regex.Matches(script, @"Sha256 = '[0-9a-f]{64}'").Count);
+    }
+
+    [Fact]
+    public void The_vc_redist_url_carries_the_sha256_constant_and_the_package_is_only_unpacked_with_windows_tools()
+    {
+        string script = Script();
+        Match m = Regex.Match(script, @"\$vcRedist = @\{[^}]*Url = '(https://[^']+)'[^}]*Sha256 = '([0-9a-f]{64})'", RegexOptions.Singleline);
+        Assert.True(m.Success);
+
+        // 配布元の URL は「…/<GUID>/<SHA-256(大文字)>/VC_redist.x64.exe」の形で、途中の SHA-256 が定数と同じ(片方だけ替えた事故を見張る)
+        Match u = Regex.Match(m.Groups[1].Value, @"^https://download\.visualstudio\.microsoft\.com/download/pr/[0-9a-f-]{36}/([0-9A-F]{64})/VC_redist\.x64\.exe$");
+        Assert.True(u.Success);
+        Assert.Equal(m.Groups[2].Value, u.Groups[1].Value.ToLowerInvariant());
+
+        // パッケージは実行しない。取り出しは Windows の expand.exe だけ(7-Zip・Python・インストーラの起動は使わない)
+        Assert.Contains("expand.exe", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Start-Process", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("7z", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("python", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("vswhere", script, StringComparison.OrdinalIgnoreCase);              // Visual Studio の再配布のフォルダを探す道は無い
+        Assert.DoesNotContain("aka.ms", script, StringComparison.OrdinalIgnoreCase);
+        // 取ったパッケージを動かす書き方(呼び出し演算子・文字列の実行・プロセスの起動・cmd 経由)が、どこにも無い
+        Assert.DoesNotMatch(@"&\s*[""']?\$(exePath|vcRedist)", script);
+        Assert.DoesNotMatch(@"Invoke-Expression|\biex\b|Process\]::Start|cmd(\.exe)?\s+/c", script);
+    }
+
+    [Fact]
+    public void The_two_sha256_checks_that_guard_the_vc_package_and_the_extracted_files_are_in_the_script()
+    {
+        string script = Script();
+
+        // 取った直後の照合(パッケージも、ここを通る)。定数と違えば止まる
+        string saveDownload = Regex.Match(script, @"function Save-Download\b.*?\r?\n\}", RegexOptions.Singleline).Value;
+        Assert.NotEmpty(saveDownload);
+        Assert.Contains("取ったファイルの SHA-256 が定数と違う", saveDownload, StringComparison.Ordinal);
+        Assert.Contains("Save-Download $vcRedist.Url $vcRedist.Sha256", script, StringComparison.Ordinal);
+
+        // 取り出した 5 つの照合。本当の番人(expand.exe の終了コードは当てにならない)。VC++ の節の中にあること
+        int vc = script.IndexOf("# ---- 3. VC++", StringComparison.Ordinal);
+        Assert.True(vc > 0);
+        string vcSection = script[vc..];
+        Assert.Contains("$got -ne $f.Sha256", vcSection, StringComparison.Ordinal);
+        Assert.Contains("取り出したファイルの SHA-256 が、許可の表と違う", vcSection, StringComparison.Ordinal);
+        Assert.Contains("Install-Files $stage $dir $files", vcSection, StringComparison.Ordinal);
+        Assert.True(vcSection.IndexOf("許可の表と違う", StringComparison.Ordinal) < vcSection.IndexOf("Install-Files $stage $dir $files", StringComparison.Ordinal));   // 照合が、置くより前
     }
 }

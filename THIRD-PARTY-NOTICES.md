@@ -23,7 +23,7 @@ zip に入っていないもの(モデルのファイル)は、「5. モデル�
 | llama.cpp(`llama-server.exe`、`llama-server-impl.dll`、`llama.dll`、`ggml*.dll`、`mtmd.dll`、`llama-common.dll`。`ggml-cpu-*.dll` は CPU の種類ごとの 14 個) | b12110 | MIT | Copyright (c) 2023-2026 The ggml authors | https://github.com/ggml-org/llama.cpp | [llama.cpp-MIT.txt](licenses/llama.cpp-MIT.txt) |
 | LLVM OpenMP(`libomp.dll`。llama.cpp の同梱物) | llama.cpp b12110 の同梱版 | Apache-2.0 with LLVM Exceptions | LLVM の作者たち | https://openmp.llvm.org | [LLVM-OpenMP.txt](licenses/LLVM-OpenMP.txt) |
 | Microsoft DirectML(`DirectML.dll`。ONNX Runtime の DirectML 実行プロバイダーが使う) | 1.15.4 | Microsoft DirectX Machine Learning (DirectML) の使用許諾条件(MIT ではない) | Microsoft Corporation | https://www.nuget.org/packages/Microsoft.AI.DirectML | [DirectML-LICENSE.txt](licenses/DirectML-LICENSE.txt)(「3.」)、[DirectML-ThirdPartyNotices.txt](licenses/DirectML-ThirdPartyNotices.txt) |
-| Microsoft Visual C++ ランタイム(`msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`) | 14.44.35211.0 | Visual Studio 2022 Community の使用許諾条件の 4 項(MIT ではない) | Microsoft Corporation | https://aka.ms/vs/17/redistribution | [VisualStudio2022-Community-license.txt](licenses/VisualStudio2022-Community-license.txt)(「3.」) |
+| Microsoft Visual C++ ランタイム(`msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`) | 14.52.37029.0 | Visual Studio 2022 Community の使用許諾条件の 4 項(MIT ではない) | Microsoft Corporation | https://aka.ms/vs/17/redistribution | [VisualStudio2022-Community-license.txt](licenses/VisualStudio2022-Community-license.txt)(「3.」) |
 
 llama.cpp には、次の部品のソースが入っている(llama.cpp の README と `vendor/` による)。ビルド済みの配布物に実際にどれが入っているかは、確かめていない。ライセンスは、念のため、すべて付ける。
 
@@ -59,7 +59,7 @@ llama.cpp には、次の部品のソースが入っている(llama.cpp の READ
 
 ### Microsoft の Visual C++ ランタイム
 
-次の DLL は、Microsoft Corporation が作ったもので、Ohanami の MIT License は及ばない。Microsoft の Visual Studio 2022 Community の使用許諾条件の 4 項(配布可能なコード)に従って、改変せずに入れてある。
+次の DLL は、Microsoft Corporation が作ったもので、Ohanami の MIT License は及ばない。Microsoft の Visual Studio 2022 Community の使用許諾条件の 4 項(配布可能なコード)の条件を守る形で、改変せずに入れてある。この根拠と、確かめていない点は、ADR 0044 に書いてある。
 
 `msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`
 

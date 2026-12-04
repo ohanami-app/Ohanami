@@ -8,17 +8,18 @@
        製品が使うファイルだけを取り出して、<runtime>\llama.cpp\b12110-vulkan\ に置く(ADR 0057)。
     2. 通常のテストに要る tokenizer.json(timm/ViT-SO400M-16-SigLIP2-384 のコミット fec784da… の同名のファイル)。
        <models>\ViT-SO400M-16-SigLIP2-384__ohanami\textual\ に置く。
-    3. Visual C++ ランタイムの 5 つの DLL は、取らない(取得元は Visual Studio の再配布のフォルダ)。
-       Visual Studio 2022 / Build Tools のインストール先から、許可の表と SHA-256 が同じ物を探して、<runtime>\vcruntime\14.44.35211_x64\ に写す。
-       見つからなければ、取り方を案内して、終了コード 1 で止まる(-SkipVc で省く)。
+    3. Visual C++ ランタイムの 5 つの DLL(版 14.52.37029.0)。Microsoft の再配布パッケージ(VC_redist.x64.exe)を取って、中の cab から DLL を取り出し、
+       <runtime>\vcruntime\14.52.37029_x64\ に置く(ADR 0044)。パッケージは実行しない。取り出しに使うのは、Windows の expand.exe だけ。
+       取れない・取り出せない・SHA-256 が合わないときは、手で置く案内を出して、終了コード 1 で止まる(-SkipVc で省く)。
 
   確かめること(1 つでも違えば、その場で止まる。置いたファイルは、確かめたあとにだけ置く):
     - zip の SHA-256(このスクリプトの定数)。zip の中の、置くファイルごとの SHA-256(tools/release/allowed-files.tsv の値)。
     - tokenizer.json の SHA-256(定数。models/MANIFEST.tsv の値と同じことも確かめる)。
+    - VC_redist.x64.exe の SHA-256(定数)。取り出した 5 つの DLL の SHA-256(tools/release/allowed-files.tsv の値)。
   置き場に、同じ名前で中身の違うファイルがあれば、止まる(-Force で上書きする)。全部そろっていれば、何も取らない。
-  zip は、%TEMP%\ohanami-fetch に取り、成功したら消す(-KeepDownloads で残す。途中で止まったときは残るが、再開はしない。次は取り直す)。
+  zip と VC_redist.x64.exe は、%TEMP%\ohanami-fetch に取り、成功したら消す(-KeepDownloads で残す。途中で止まったときは残るが、再開はしない。次は取り直す)。
 
-  取る量: zip で、llama.cpp 約 40MB。置く量は、runtime 約 0.1GB。作業の場所に、zip の分の空きが要る。
+  取る量: llama.cpp の zip 約 38MB、VC++ の再配布パッケージ 約 19MB(どちらも成功したら消す)。置く量は、runtime 約 0.1GB。作業の場所に、取った分と、VC++ の取り出しの途中の分(約 40MB)の空きが要る。
 
 .PARAMETER RuntimeDirectory
   runtime/ に当たるフォルダ。既定は、環境変数 OHANAMI_RUNTIME_DIR、なければリポジトリの runtime/。
@@ -27,7 +28,7 @@
   models/ に当たるフォルダ。既定は、環境変数 OHANAMI_MODELS_DIR、なければリポジトリの models/。
 
 .PARAMETER WorkDirectory
-  zip を取る場所。既定は %TEMP%\ohanami-fetch。
+  zip と VC_redist.x64.exe を取る場所。既定は %TEMP%\ohanami-fetch。
 
 .PARAMETER SkipRuntime
   llama.cpp を取らない。
@@ -36,10 +37,10 @@
   tokenizer.json を取らない。
 
 .PARAMETER SkipVc
-  VC++ ランタイムを探さない。
+  VC++ ランタイムを取らない。
 
 .PARAMETER KeepDownloads
-  取った zip を消さない。
+  取った zip と VC_redist.x64.exe を消さない。
 
 .PARAMETER Force
   置き場にある、中身の違うファイルを上書きする。
@@ -89,7 +90,14 @@ $tokenizer = @{
     Sha256 = '220c63d496e0c14e63eb656c91e0215e926202e4c74b1f089e09f1920d779b04'
     Dest = 'ViT-SO400M-16-SigLIP2-384__ohanami\textual\tokenizer.json'
 }
-$vcDest = 'vcruntime\14.44.35211_x64'
+# VC++ の再配布パッケージ。URL は、公式の恒久リンク(https の短縮)が解決した先で、途中の 64 桁は、パッケージの SHA-256(大文字)。
+# 取得元が差し替わっても、Sha256 が違えば止まる。許可の表の VC++ の 5 行(SHA-256)は、このパッケージの中の DLL の値。
+$vcRedist = @{
+    Name = 'VC++ 再配布パッケージ 14.52.37029.0 (x64)'
+    Url = 'https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe'
+    Sha256 = '9c02c9ed120f671b900e6b9471d890e3b2414117a7e53f4ae2e855466fa2b7c9'
+}
+$vcDest = 'vcruntime\14.52.37029_x64'
 $vcLabelPrefix = 'vc++'
 
 # ---- 許可の表(tools/release/allowed-files.tsv)。置いたファイルの SHA-256 の正解
@@ -127,6 +135,8 @@ function Save-Download([string]$url, [string]$sha256, [string]$path) {
     New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
     & curl.exe --fail --location --silent --show-error --retry 3 --output $path $url
     if ($LASTEXITCODE -ne 0) { throw "取得に失敗した(curl の終了コード $LASTEXITCODE): $url" }
+    # 取った直後(中身を開く前)の照合。VC++ のパッケージも、ここを通る。定数と違えば、取ったファイルを消して止まる
+    # (GetRuntimeScriptTests が、この文言があることを読む)
     $got = Get-Sha256 $path
     if ($got -ne $sha256) {
         Remove-Item -LiteralPath $path -Force
@@ -153,6 +163,38 @@ function Install-Files([string]$stage, [string]$dir, $files) {
         Copy-Item -LiteralPath (Join-Path $stage $f.Name) -Destination "$dst.part" -Force
         Move-Item -LiteralPath "$dst.part" -Destination $dst -Force
     }
+}
+
+function Save-LargestCab([string]$exe, [string]$cabPath) {
+    # パッケージ(WiX Burn の exe)の中にある cab(先頭 4 バイトが MSCF)のうち、いちばん大きいものを、そのまま切り出す。
+    # 画面用の小さい cab と、中身(DLL)を持つ大きい cab が入っている。大きい cab は、この版(14.52.37029.0)では 1 つ
+    $bytes = [System.IO.File]::ReadAllBytes($exe)
+    $bestOffset = -1
+    $bestSize = [long]0
+    $pos = 0
+    while ($pos -lt $bytes.Length -and ($i = [Array]::IndexOf($bytes, [byte]0x4D, $pos)) -ge 0) {
+        $pos = $i + 1
+        # MSCF の署名、cab の版(1.3)、ヘッダの大きさ、ファイルの中に収まる大きさ、を満たすものだけを数える
+        if ($i + 36 -gt $bytes.Length -or $bytes[$i + 1] -ne 0x53 -or $bytes[$i + 2] -ne 0x43 -or $bytes[$i + 3] -ne 0x46) { continue }
+        if ($bytes[$i + 24] -ne 3 -or $bytes[$i + 25] -ne 1) { continue }
+        $size = [long][BitConverter]::ToUInt32($bytes, $i + 8)
+        if ($size -lt 36 -or $i + $size -gt $bytes.Length) { continue }
+        if ($size -gt $bestSize) { $bestOffset = $i; $bestSize = $size }
+    }
+    if ($bestOffset -lt 0) { throw "パッケージの中に、cab が見つからない: $exe" }
+    New-Item -ItemType Directory -Path (Split-Path $cabPath) -Force | Out-Null
+    $fs = [System.IO.File]::Create($cabPath)
+    try { $fs.Write($bytes, $bestOffset, [int]$bestSize) } finally { $fs.Dispose() }
+    Write-Host "   パッケージの中の cab: 位置 $bestOffset、$bestSize バイト"
+}
+
+function Expand-Cab([string]$cab, [string]$dest) {
+    # Windows に入っている expand.exe だけで開く(追加の道具は使わない)
+    $expand = Join-Path $env:SystemRoot 'System32\expand.exe'
+    if (-not (Test-Path -LiteralPath $expand)) { throw "expand.exe が無い(Windows に入っている): $expand" }
+    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    $out = & $expand '-F:*' $cab $dest 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "expand.exe が失敗した(終了コード $LASTEXITCODE): $cab`n$($out -join "`n")" }
 }
 
 $placed = [System.Collections.Generic.List[string]]::new()
@@ -235,56 +277,65 @@ if (-not $SkipTokenizer) {
     }
 }
 
-# ---- 3. VC++ ランタイム(取らない。Visual Studio の再配布のフォルダから、表と SHA-256 が同じ物を探して写す)
+# ---- 3. VC++ ランタイム(再配布パッケージを取って、cab から取り出す。パッケージは実行しない)
 $vcProblem = $null
 if (-not $SkipVc) {
-    Write-Host "== 3. VC++ ランタイムを探す"
+    Write-Host "== 3. VC++ ランタイムを $runtimeDir に置く"
     $files = Get-Expected $vcLabelPrefix -Prefix
     $dir = Join-Path $runtimeDir $vcDest
     $state = Get-DestState $dir $files
     if ($state.State -eq 'differs' -and -not $Force) { throw "置き場に、中身の違うファイルがある: $(Join-Path $dir $state.File)(上書きするなら -Force)" }
-    if ($state.State -eq 'ok') { Write-Host "   置き済み: $dir($($files.Count) 個。探さない)" }
+    if ($state.State -eq 'ok') { Write-Host "   置き済み: $dir($($files.Count) 個。取らない)" }
     else {
-        $installs = @()
-        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-        if (Test-Path -LiteralPath $vswhere) { $installs += @(& $vswhere -products '*' -all -property installationPath) }
-        $vsRoot = Join-Path $env:ProgramFiles 'Microsoft Visual Studio\2022'
-        if (Test-Path -LiteralPath $vsRoot) { $installs += @(Get-ChildItem -LiteralPath $vsRoot -Directory | ForEach-Object { $_.FullName }) }
-        $candidates = @($installs | Where-Object { $_ } | Sort-Object -Unique |
-            ForEach-Object { Get-ChildItem -Path (Join-Path $_ 'VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT') -Directory -ErrorAction SilentlyContinue } |
-            ForEach-Object { $_.FullName })
-        $found = $null
-        $seen = [System.Collections.Generic.List[string]]::new()
-        foreach ($c in $candidates) {
-            $same = $true
-            foreach ($f in $files) {
-                $p = Join-Path $c $f.Name
-                if (-not (Test-Path -LiteralPath $p) -or (Get-Sha256 $p) -ne $f.Sha256) { $same = $false; break }
-            }
-            if ($same) { $found = $c; break }
-            $v = Join-Path $c 'vcruntime140.dll'
-            $seen.Add($(if (Test-Path -LiteralPath $v) { "$c(vcruntime140.dll の版 $((Get-Item -LiteralPath $v).VersionInfo.FileVersion))" } else { $c }))
-        }
-        if ($found) {
+        $vcFailure = $null
+        $exePath = Join-Path $workDir ([System.IO.Path]::GetFileName($vcRedist.Url))
+        try {
+            Write-Host "   $($vcRedist.Name)"
+            Save-Download $vcRedist.Url $vcRedist.Sha256 $exePath
+
+            # 取り出しは、この版のパッケージの作りだけに合わせてある(一般化しない)。合わなければ止まる:
+            #   いちばん大きい cab → expand.exe → a4(x64 の CRT の cab) → expand.exe → 表の名前に _amd64 が付いたファイル
+            $vcWork = Join-Path $stageDir 'vc-extract'
+            $payloadCab = Join-Path $vcWork 'payload.cab'
+            Save-LargestCab $exePath $payloadCab
+            $payloadDir = Join-Path $vcWork 'payload'
+            Expand-Cab $payloadCab $payloadDir
+            $a4 = Join-Path $payloadDir 'a4'
+            if (-not (Test-Path -LiteralPath $a4)) { throw "cab の中に、a4(x64 の CRT)が無い。パッケージの作りが、この版(14.52.37029.0)と違う" }
+            $crtDir = Join-Path $vcWork 'crt'
+            Expand-Cab $a4 $crtDir
+
             $stage = Join-Path $stageDir 'vc'
             New-Item -ItemType Directory -Path $stage -Force | Out-Null
-            foreach ($f in $files) { Copy-Item -LiteralPath (Join-Path $found $f.Name) -Destination (Join-Path $stage $f.Name) }
+            foreach ($f in $files) {
+                $src = Join-Path $crtDir "$($f.Name)_amd64"
+                if (-not (Test-Path -LiteralPath $src)) { throw "a4 の中に、置くファイルが無い: $($f.Name)_amd64" }
+                $target = Join-Path $stage $f.Name
+                Copy-Item -LiteralPath $src -Destination $target
+                # 本当の番人は、この突き合わせである。expand.exe の終了コードは当てにならない(cab の中の、置く 5 つに関わらない所が壊れていても 0 を返す。
+                # 置く 5 つの中身が壊れていても 0 を返すことがあり、その壊れは、ここでしか見つからない)。この照合を消すと、壊れた DLL が置かれる
+                # (GetRuntimeScriptTests が、この文言があることを読む)
+                $got = Get-Sha256 $target
+                if ($got -ne $f.Sha256) { throw "取り出したファイルの SHA-256 が、許可の表と違う: $($f.Name)`n  表 $($f.Sha256)`n  実際 $got" }
+            }
             Install-Files $stage $dir $files
             foreach ($f in $files) { $placed.Add((Join-Path $dir $f.Name)) }
-            $text = "Visual C++ ランタイム(x64。Visual C++ 2015-2022 の再配布ファイル)のうち、ORT と llama-server が使う 5 つ。変更していない。`n写した元: $found`nSHA-256 は tools/release/allowed-files.tsv と同じ(tools/runtime/Get-Runtime.ps1 が確かめた)。再配布の根拠: docs/adr/0044-vc-runtime-bundled-app-local.md`n"
+            $text = "Visual C++ ランタイム(x64)のうち、ORT と llama-server が使う 5 つ。VC++ の再配布パッケージの中の DLL を、変更せずに取り出した(パッケージは実行していない)。`n取得元: $($vcRedist.Url)`nパッケージの SHA-256: $($vcRedist.Sha256)`nSHA-256 は tools/release/allowed-files.tsv と同じ(tools/runtime/Get-Runtime.ps1 が確かめた)。再配布の根拠: docs/adr/0044-vc-runtime-bundled-app-local.md`n"
             [System.IO.File]::WriteAllText((Join-Path $dir 'SOURCE.txt'), $text, (New-Object System.Text.UTF8Encoding($false)))
-            Write-Host "   写した: $found -> $dir($($files.Count) 個。SHA-256 は表と一致)"
+            Write-Host "   置いた: $dir($($files.Count) 個。SHA-256 は表と一致)"
         }
-        else {
-            $seenText = if ($seen.Count -gt 0) { "見つかった再配布のフォルダ(SHA-256 が表と違う):`n" + (($seen | ForEach-Object { "     $_" }) -join "`n") } else { "Visual Studio 2022 / Build Tools の、再配布のフォルダ(VC\Redist\MSVC\<版>\x64\Microsoft.VC143.CRT)が、見つからなかった。" }
+        catch { $vcFailure = $_.Exception.Message }
+        if (-not $KeepDownloads -and (Test-Path -LiteralPath $exePath)) { Remove-Item -LiteralPath $exePath -Force }
+
+        if ($vcFailure) {
             $vcProblem = @"
 VC++ ランタイムの 5 つの DLL($(($files | ForEach-Object { $_.Name }) -join '、'))を、置けなかった。
-$seenText
-取り方(どちらか):
-  - Visual Studio 2022 の 17.14 系(Community でも、Build Tools でもよい。「MSVC v143 - VS 2022 C++ x64/x86 ビルド ツール」を入れる)を入れて、このスクリプトを、もう一度動かす。
-    表の SHA-256 は、再配布ファイルの版 14.44.35211.0(Visual Studio 2022 17.14 の VC\Redist\MSVC\14.44.35112)のもの。
-  - 手で、その 5 つの DLL を $dir に置く。ビルドは、5 つがあれば通る。版は 14.44.35211.0 に揃える(ONNX Runtime と ggml-vulkan.dll のビルドの版は、これより高い。それでも読み込みが通ったことと、それより古い版は試していないことは、docs/adr/0044-vc-runtime-bundled-app-local.md)。
-    配布物を作る(tools/release/Publish-Release.ps1)ときだけは、表と同じ SHA-256 でないと、突き合わせが失敗する。
+理由: $vcFailure
+取り方: 取得元が無くなった・取り出しの作りが合わない、などのときは、手で、その 5 つの DLL を $dir に置く。
+  - 5 つは、Microsoft の VC++ 再配布パッケージ(x64)の、版 14.52.37029.0 の物。SHA-256 は tools/release/allowed-files.tsv の値と同じにする。ビルドは、5 つがあれば通る。
+    配布物を作る(tools/release/Publish-Release.ps1)ときは、表と同じ SHA-256 でないと、突き合わせが失敗する。
+  - 取得元: $($vcRedist.Url)(パッケージの SHA-256 は $($vcRedist.Sha256))。
+  - 版と選び方の理由は、docs/adr/0044-vc-runtime-bundled-app-local.md。
 "@
         }
     }
