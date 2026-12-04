@@ -33,9 +33,9 @@ public sealed class NativeFailureTests
         return (OnnxRuntimeException)ctor.Invoke([fail, message]);
     }
 
-    /// <summary>アプリのフォルダに、あるはずのファイル(VC++、CUDA の実行時、ORT と DirectML)。</summary>
+    /// <summary>アプリのフォルダに、あるはずのファイル(VC++、ORT と DirectML)。</summary>
     private static string[] AllBundled() =>
-        [.. NativeFailure.BundledVcRuntimeFiles, .. NativeFailure.BundledCudaRuntimeFiles, .. NativeSelfCheck.RequiredFiles];
+        [.. NativeFailure.BundledVcRuntimeFiles, .. NativeSelfCheck.RequiredFiles];
 
     private static DllNotFoundException DllNotFound(string name) =>
         new($"Unable to load DLL '{name}' or one of its dependencies: 指定されたモジュールが見つかりません。 (0x8007007E)");
@@ -89,7 +89,7 @@ public sealed class NativeFailureTests
     public void Translate_names_the_unloadable_dll_and_lists_only_files_that_are_really_missing()
     {
         using var dir = new TempDirectory();
-        // フォルダには、VC++ の 4 つと、CUDA の実行時(VLM が使う)と、GPU の実行に要る 3 つがある。vcruntime140_1.dll だけが無い
+        // フォルダには、VC++ の 5 つと、GPU の実行に要る 3 つがある。vcruntime140_1.dll だけが無い
         foreach (string name in AllBundled().Where(n => n != "vcruntime140_1.dll"))
             File.WriteAllBytes(dir.File(name), []);
         var original = new TypeInitializationException("Microsoft.ML.OnnxRuntime.NativeMethods", DllNotFound("onnxruntime"));
@@ -122,7 +122,7 @@ public sealed class NativeFailureTests
     public void Translate_lists_the_five_bundled_vc_runtime_files_when_they_are_all_gone()
     {
         using var dir = new TempDirectory();
-        foreach (string name in NativeFailure.BundledCudaRuntimeFiles.Concat(NativeSelfCheck.RequiredFiles)) File.WriteAllBytes(dir.File(name), []);   // VC++ だけ無い
+        foreach (string name in NativeSelfCheck.RequiredFiles) File.WriteAllBytes(dir.File(name), []);   // VC++ だけ無い
 
         NativeRuntimeException? t = NativeFailure.Translate(new TypeInitializationException("X", DllNotFound("onnxruntime")), dir.Path);
 

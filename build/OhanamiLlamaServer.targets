@@ -1,12 +1,14 @@
 <Project>
 
+  <Import Project="$(MSBuildThisFileDirectory)OhanamiRuntimeDir.props" Condition="'$(OhanamiLlamaDir)' == ''" />
+
   <!--
-    llama-server の一式を、アプリの exe の隣に平らに置く(App だけが取り込む。build/OhanamiCudaRuntime.targets の後に取り込む)。
+    llama-server(Vulkan 版。ADR 0057)の一式を、アプリの exe の隣に平らに置く(App だけが取り込む)。
     開発のビルドと配布(publish)で置き方は同じで、App は <アプリのフォルダ>\llama-server.exe を使う(AppPaths)。
     名前を 1 つずつ指定する(ワイルドカードは使わない)。コピー元が 1 つでも無ければビルドを失敗させる。
 
     ggml-cpu-*.dll の 14 個は、全部入れる。どれが読まれるかは、利用者の CPU で決まる(llama.cpp が起動時に CPU の命令を調べて選ぶ)ので、実行する PC のものだけには絞れない。
-    cuBLAS・cuBLASLt・cudart は、llama-server が使う 1 組(OhanamiCudaRuntime.targets)で、ここでは足さない。
+    GPU の実行は ggml-vulkan.dll と、Windows の GPU ドライバが入れる vulkan-1.dll(同梱しない)。CUDA の DLL(ggml-cuda.dll・cudart・cuBLAS)は要らない・置かない。
     llama-server.exe の SHA-256 と version の出力は、実行時に確かめる(docs/adr/0020-model-pinning-and-verification.md)。隣の DLL は、配布物を作るときに
     許可の表(tools/release/allowed-files.tsv)の SHA-256 と突き合わせる(tools/release/Publish-Release.ps1)。
   -->
@@ -18,7 +20,7 @@
     <OhanamiLlamaFile Include="$(OhanamiLlamaDir)mtmd.dll" />
     <OhanamiLlamaFile Include="$(OhanamiLlamaDir)ggml.dll" />
     <OhanamiLlamaFile Include="$(OhanamiLlamaDir)ggml-base.dll" />
-    <OhanamiLlamaFile Include="$(OhanamiLlamaDir)ggml-cuda.dll" />
+    <OhanamiLlamaFile Include="$(OhanamiLlamaDir)ggml-vulkan.dll" />
     <OhanamiLlamaFile Include="$(OhanamiLlamaDir)libomp.dll" />
     <OhanamiLlamaFile Include="$(OhanamiLlamaDir)ggml-cpu-alderlake.dll" />
     <OhanamiLlamaFile Include="$(OhanamiLlamaDir)ggml-cpu-cannonlake.dll" />

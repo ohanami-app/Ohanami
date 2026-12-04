@@ -14,7 +14,7 @@
 
 どれも、利用者が直せる原因(ドライバの確認・zip の展開し直し)なのに、画面は何をすればよいかを言わない。
 
-もう 1 つ、見落とせない場面がある。llama-server は、CUDA を初期化できないと、落ちずに CPU で動き続ける(下の表)。8B のモデルを CPU で回すと、実用にならない遅さで、利用者は「遅い」としか気づけない。画像側の ONNX Runtime は、GPU に載らないノードがあれば失敗にしている(0011)ので、揃っていない。
+もう 1 つ、見落とせない場面がある。llama-server は、使える GPU を見つけられないと(CUDA 版は CUDA を初期化できないと、Vulkan 版は Vulkan の GPU が無いと)、落ちずに CPU で動き続ける(下の表)。8B のモデルを CPU で回すと、実用にならない遅さで、利用者は「遅い」としか気づけない。画像側の ONNX Runtime は、GPU に載らないノードがあれば失敗にしている(0011)ので、揃っていない。
 
 ## 決定
 
@@ -25,17 +25,17 @@
 | GPU を使えない(特徴ベクトル検索のインデックス作成。DirectML。0055) | ONNX Runtime の例外のメッセージに、DirectML のプロバイダーの失敗の行(`dml_provider_factory.cc`)が入っている | GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (DirectML で GPU を初期化できませんでした) |
 | アプリのフォルダの DLL が読めない(ONNX Runtime) | 例外の連なりの中に `DllNotFoundException` がある(外側は `TypeInitializationException`) | アプリのファイルが足りないか、壊れています。zip を展開し直してください (onnxruntime.dll を読み込めませんでした。足りないファイル: …) |
 | アプリのフォルダの DLL が読めない(llama-server) | 起動中の終了コードが 0xC0000135 | アプリのファイルが足りないか、壊れています。zip を展開し直してください (VLM の処理プログラムが必要な DLL を読めず、起動できませんでした。終了コード 0xC0000135。足りないファイル: …) |
-| CUDA を使えない(llama-server) | 起動の出力に `ggml_cuda_init: failed to initialize CUDA` の行がある | NVIDIA の GPU を使えません。NVIDIA のドライバと GPU を確かめてください (CUDA を初期化できませんでした)(VLM の段が CUDA の間だけ) |
+| Vulkan の GPU を使えない(llama-server) | 起動の標準エラーに `no usable GPU found` の行がある(`warning: no usable GPU found, --gpu-layers option will be ignored`) | GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (Vulkan で GPU を見つけられませんでした) |
 
 特徴ベクトルを作る段の見分けは、DirectML に替えたので、CUDA の `expr=cudaGetDeviceCount` から、DirectML のプロバイダーの失敗の行に替えた。実機で、GPU の番号が一覧に無い(`887A0002`)・アダプターのハンドルが無効(`C0262002`)・デバイスが作れない(`887A0007`)の 3 つを確かめた。GPU もドライバも無い環境では、確かめていない(未確認)。下の根拠の表の ONNX Runtime の行は、CUDA EP のときの測定である。
 
 - **文の並びは、すべきことを先に、細部を括弧の後ろに。** 画面が切っても、すべきことが見えるように(下の根拠の表)。llama-server の名前は文に入れず、警告のログに残す(画面の言い換えが名前を「VLM の処理プログラム (llama-server)」に替えるとき、括弧が入れ子になるため)。
 - **見分けるのは、本当にその場面だけ。** 似た失敗(モデルが読めない・CUDA の別の失敗・GPU のメモリ不足)は、元の例外のまま通す。GPU が無いのか、ドライバが古い・壊れているのかは、ここでは見分けられないので、文はどちらとも言い切らない。
-- **「足りないファイル」は、フォルダに実際に無いと確かめられたものだけ**: GPU の実行に要る 3 つ(`NativeSelfCheck.RequiredFiles`。ORT 本体の 2 つと `DirectML.dll`)と、llama-server に要る CUDA のランタイムの 3 つ、同梱の VC++ の 5 つ(0044)。フォルダが分からない・全部ある、なら、その節は出さない。ONNX Runtime は、読めなかった依存の名前を出さない(外側の DLL の名前になる)ので、名前を言い当てる代わりに、この検査で挙げる。
+- **「足りないファイル」は、フォルダに実際に無いと確かめられたものだけ**: GPU の実行に要る 3 つ(`NativeSelfCheck.RequiredFiles`。ORT 本体の 2 つと `DirectML.dll`)と、同梱の VC++ の 5 つ(0044)。フォルダが分からない・全部ある、なら、その節は出さない。ONNX Runtime は、読めなかった依存の名前を出さない(外側の DLL の名前になる)ので、名前を言い当てる代わりに、この検査で挙げる。
 - **元の例外は、内側の例外に残す**(CUDA の失敗番号・ONNX Runtime の元の文・スタック)。ログには、今までどおり全部出る。画面から消えるのは、型名・ソースのパス・ホスト名・CUDA の関数名だけである。
 - 例外には `NativeFailureKind`(`GpuUnavailable`・`FilesMissing`)を持たせる。画面の文は文字列で渡る経路(準備の状態・止まった原因・起動の失敗・失敗の一覧)が多いので、型は Core の中の見分けと試験に使い、画面は文だけを読む。
 - **llama-server が 0xC0000135 で終わったときは、ポート違いのやり直しをしない**(ポートの競合ではないので、3 回やり直しても同じ)。それ以外の早期終了は、今までどおり。
-- **llama-server が CUDA を初期化できなかったときは、起動を失敗にする**(CPU では動かさない)。画像側の「CPU に落ちたら失敗」(0011)と揃える。
+- **llama-server が使える GPU を見つけられなかったときは、起動を失敗にする**(CPU では動かさない)。画像側の「CPU に落ちたら失敗」(0011)と揃える。
 
 ## 検討した案
 
@@ -56,6 +56,8 @@ Windows サンドボックス(.NET・VC++・NVIDIA のドライバが無い Wind
 | CUDA が無い(アプリと同じ引数での llama-server の起動) | 終了せず、約 18 秒で `/health` が 200。出力の頭に `ggml_cuda_init: failed to initialize CUDA: (null)` と `warning: no usable GPU found, --gpu-layers option will be ignored` |
 | VC++ の 5 つが無い(ONNX Runtime) | 起動の 5 秒後に状態バーへ `The type initializer for 'Microsoft.ML.OnnxRuntime.NativeMethods' threw an exception.`。ログの全文に `DllNotFoundException: Unable to load DLL 'onnxruntime' or one of its dependencies`。アプリは落ちない |
 | VC++ の 5 つが無い(llama-server) | `--version`・`--list-devices` とも、何も出力せず、終了コード 0xC0000135 |
+
+表の「CUDA が無い(llama-server …)」の 2 行は、CUDA 版の llama-server での測定で、そのまま残す。Vulkan 版に替えたあと(0057)の `no usable GPU found` の見分けは、`ggml-vulkan.dll` を壊した写し・`vulkan-1.dll` を読めない写しで、`--list-devices` が同じ出力になることを確かめた。本物の `vulkan-1.dll` が無い PC・古い Vulkan のドライバでは、まだ確かめていない(未確認)。
 | 同じ Windows で、仮想 GPU を有効にした(ホストの NVIDIA の GPU が見える) | 「開始」で、特徴ベクトル検索のインデックス作成が通しで動き(作った画像 6 枚、約 9 秒)、続けて llama-server も起動した。VC++ も .NET も要らなかった |
 
 画面の幅(最も狭い窓の状態バーの左の列と、左パネルの補足の 1 行)を、実際の部品とフォントで測った。何を測るか: 文の先頭の、すべきことの部分が、省略記号で切れずに収まる幅。
@@ -70,9 +72,9 @@ Windows サンドボックス(.NET・VC++・NVIDIA のドライバが無い Wind
 
 ## 結果
 
-- CUDA を使えないときと、アプリのフォルダの DLL が読めないとき、画面は、原因の見当と次の行動を平らな文で言う。詳細は、ログと内側の例外に残る。
+- GPU を使えないときと、アプリのフォルダの DLL が読めないとき、画面は、原因の見当と次の行動を平らな文で言う。詳細は、ログと内側の例外に残る。
 - 見分けの条件が、1 か所(`NativeFailure`)にまとまる。ONNX Runtime のセッションを作る 3 か所(画像の GPU・画像の CPU・テキストの CPU)は、同じ包みを通る。
-- llama-server は、CUDA を初期化できないと、起動を失敗にする。CPU だけの PC では、テキスト検索のインデックス作成は動かない(特徴ベクトル検索が先に失敗するので、実際には、その手前で止まる)。
+- llama-server は、使える GPU を見つけられないと、起動を失敗にする。CPU だけの PC では、テキスト検索のインデックス作成は動かない(特徴ベクトル検索が先に失敗するので、実際には、その手前で止まる)。
 - 画面の文は、Core の文と同じ文字列を、App の試験が写している。Core の文を変えたら、App の試験(`NativeFailureWordsTests`・`NativeFailureVisibilityTests`)も変える。
 - 左パネルのインデックスの欄の補足の 1 行は、失敗の理由では、頭の「…を準備できませんでした: 」「止まった原因: 」を外して、理由の文から始める。すぐ上の状態の行に「停止中 (失敗で止まりました)」が出るので、失敗したことは分かる。頭が付いた全文(段階の名前つき)は、ヒントに残る。この 1 行は、準備の失敗と止まった原因の両方に同じ扱いで、ほかの補足(準備中・スキャン中・ファイル名・飛ばした・モデル未取得)は変えない。
 - 理由の最初の文は、1 行に収まる。2 つ目の文(すべきこと)は、行の幅に入りきらず、省略記号で切れる。全文はヒントで読む。行を折り返す案は、左パネルの高さを測る試験(`IndexSectionHeightTests`)に触れるので、採らない。
@@ -80,4 +82,4 @@ Windows サンドボックス(.NET・VC++・NVIDIA のドライバが無い Wind
 
 ## 見直す合図
 
-ONNX Runtime や llama.cpp の更新で、GPU が無いときのメッセージ(`expr=cudaGetDeviceCount`・`ggml_cuda_init: failed to initialize CUDA`)が変わったとき。CPU だけの PC に対応するとき(llama-server を CPU で動かす決定をやり直す)。別の原因(ドライバが古い・GPU のメモリ不足)で、利用者が同じ文を見て迷う報告が出たとき。
+ONNX Runtime や llama.cpp の更新で、GPU が無いときのメッセージ(`expr=cudaGetDeviceCount`・`no usable GPU found`)が変わったとき。CPU だけの PC に対応するとき(llama-server を CPU で動かす決定をやり直す)。別の原因(ドライバが古い・GPU のメモリ不足)で、利用者が同じ文を見て迷う報告が出たとき。

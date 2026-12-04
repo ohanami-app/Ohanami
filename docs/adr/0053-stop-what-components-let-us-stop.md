@@ -33,6 +33,7 @@ ORT の部分は、次のとおり。
 
 - ORT の環境とセッションは、`OrtSessions`(`src/Ohanami.Core/Embedding/OrtSessions.cs`)だけが作る。画像の埋め込みの子の `Main`(`src/Ohanami.Embedder/EmbedderMain.cs`)は薄く、ORT を直接は使わない(Core の `EmbedChildEntry` を呼ぶだけ)。`EnsureEnv` が、環境を返すたびに `DisableTelemetryEvents` を呼ぶ。セッションのオプションを作る口(`NewOptions`)は、必ず `EnsureEnv` を通るので、セッションを作るたびに止め直す。ORT の 1.24.4 のソースでは、この呼びは内部の旗を false にするだけで、状態も費用も増えない。
 - 同梱の ORT のネイティブ DLL(`onnxruntime*.dll`)と `DirectML.dll` が、ネットワークの DLL(winhttp・wininet・ws2_32・wsock32・urlmon・webio)を、静的なインポートにも、遅延読み込み(使うときに読む形)のインポートにも持たないことを、テストで見張る(`OrtTelemetryGuardTests`)。
+- 同梱の llama.cpp(Vulkan 版。0057)の DLL と exe についても、通信の DLL(上の 6 つと `crypt32`)を静的・遅延読み込みのインポートに持たないことを、テストで見張る(`LlamaImportGuardTests`)。例外は `llama-server-impl.dll` と `llama-common.dll` の `ws2_32`・`crypt32` だけで、同梱のビルド(b12110)の実物のインポート表で、この 2 つが `ws2_32` を読むことを確かめた。例外のファイルが別の通信の DLL を読み始めたり、ほかのファイルが読み始めたりしたら落ちる。
 - ORT の環境・オプション・セッションを、止める呼びを通らずに作れる書き方がないことも、同じテストが、製品のソースを読んで見張る。ORT の名前空間を使ってよいファイルの一覧を決め、一覧にないファイルが使い始めたら落とす。`OrtSessions.cs` の外では、環境とオプションの型(`OrtEnv`・`SessionOptions`・`Ort*ProviderOptions`)と、セッションを作る書き方(型の名前を書かない `new(...)` と、`SessionOptions.Make…` のような静的な作り方を含む)を禁じる。
 - 止める呼びが例外になったときは、握りつぶさず、セッションの作成も例外で止まる。1.24.4 のソースでは、この呼びは旗を書くだけで、失敗の道は見えない。
 

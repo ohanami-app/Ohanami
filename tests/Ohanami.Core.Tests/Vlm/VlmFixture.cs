@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Ohanami.Core.Captions;
 using Ohanami.Core.FullText;
+using Ohanami.Core.Gpu;
 using Ohanami.Core.Indexing;
 using Ohanami.Core.Models;
 using Ohanami.Core.Power;
@@ -38,7 +39,24 @@ internal sealed class VlmFixture : IDisposable
     public VlmRunner Runner { get; }
     public PowerEvents Power { get; } = new();
 
-    public VlmFixture(string completions, TimeSpan? requestTimeout = null, IReadOnlyDictionary<string, string>? extraEnv = null, bool breakModel = false, string? exePath = null)
+    /// <summary>テストの既定の GPU。偽サーバの既定のデバイスの行(<see cref="DefaultDeviceName"/>)と名前が合う。</summary>
+    public static SelectedGpu DefaultGpu { get; } = new("NVIDIA GeForce RTX 3070", 0x10C90, 0, 8017UL << 20, "32.0.16.1");
+
+    public const string DefaultDeviceName = "NVIDIA GeForce RTX 3070";
+
+    /// <summary>待たない(長い待ち・短い待ちとも 0)。数え方は本番と同じ(3 枚)。</summary>
+    public static EmbedBackoff NoWait { get; } = new(TimeSpan.Zero, TimeSpan.Zero, 3);
+
+    /// <summary>GPU を選べた、の合成の結果。</summary>
+    public static GpuInspection Selected(SelectedGpu? gpu = null) =>
+        new(new GpuSelection(gpu ?? DefaultGpu, GpuSelectionFailure.None, "選んだ(テスト)"), ["#0 テストの GPU"]);
+
+    /// <summary>GPU の呼び出しの回数(実行の頭に 1 回だけ呼ばれることの確認)。</summary>
+    public int InspectCalls { get; private set; }
+
+    public VlmFixture(
+        string completions, TimeSpan? requestTimeout = null, IReadOnlyDictionary<string, string>? extraEnv = null, bool breakModel = false, string? exePath = null,
+        Func<CancellationToken, Task<GpuInspection>>? inspectGpu = null, EmbedBackoff? backoff = null, TimeSpan? devicesTimeout = null, TimeSpan? healthTimeout = null)
     {
         ModelDirectory = Work.File("model");
         Directory.CreateDirectory(ModelDirectory);
@@ -58,11 +76,18 @@ internal sealed class VlmFixture : IDisposable
         Settings = new VlmRunnerSettings(
             exe, ModelDirectory, Work.File("logs"),
             File.Exists(exe) ? Sha(File.ReadAllBytes(exe)) : new string('0', 64), 12110, "cd959bae9",
-            HealthTimeout: TimeSpan.FromSeconds(30), RequestTimeout: requestTimeout ?? TimeSpan.FromSeconds(30), ServerEnvironment: env, VersionTimeout: TimeSpan.FromSeconds(30));
+            HealthTimeout: healthTimeout ?? TimeSpan.FromSeconds(30), RequestTimeout: requestTimeout ?? TimeSpan.FromSeconds(30), ServerEnvironment: env, VersionTimeout: TimeSpan.FromSeconds(30),
+            DevicesTimeout: devicesTimeout ?? TimeSpan.FromSeconds(30));
         Guard = new ChildProcessGuard(Work.File("llama-server.pid"), Log);
         Fts = new FtsIndex(Scan.Db, Log);
         Captions = new CaptionStore(Scan.Db, Fts);
-        Runner = new VlmRunner(Scan.Db, Spec, "Test VLM", Settings, Guard, Verifier, Captions, Scan.Time, Log, Power);
+        Runner = new VlmRunner(Scan.Db, Spec, "Test VLM", Settings, Guard, Verifier, Captions, Scan.Time, Log,
+            ct =>
+            {
+                InspectCalls++;
+                return inspectGpu is null ? Task.FromResult(Selected()) : inspectGpu(ct);
+            },
+            Power, backoff ?? NoWait);
     }
 
     public static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

@@ -28,6 +28,13 @@ namespace Ohanami.FakeLlamaServer;
 /// <item><c>FAKE_LLAMA_PRINT_ERRORMODE=1</c>: 起動時に、引き継いだ自分のエラーモードを標準出力へ <c>errormode 0x00000003</c> の形で出す(自分では変えない。Windows のエラー報告を止めた親から、起動のしかたが同じ子が値を引き継ぐことの確認)。</item>
 /// <item><c>FAKE_LLAMA_STDERR_LINES=N</c>: 起動時に標準エラーだけへ、<c>fake-stderr-1</c>…の行を N 行出す(標準エラーの末尾の記録の確認)。</item>
 /// <item><c>FAKE_LLAMA_GRANDCHILD=1</c>: 起動時に、出力のパイプを引き継いだ眠る孫(<c>--sleep</c>)を作り、<c>grandchild pid N</c> を標準出力に出す(親が終わっても、読む側は EOF を受け取れない)。</item>
+/// <item><c>FAKE_LLAMA_DEVICES</c>: <c>--list-devices</c> が出すデバイスの行(<c>;</c> 区切り。既定は <c>Vulkan0: NVIDIA GeForce RTX 3070 (8017 MiB, 7240 MiB free)</c>。<c>CUDA0: …</c> を混ぜると、古い版のファイルが混ざった環境の模擬)。
+/// <c>FAKE_LLAMA_DEVICES_NONE=1</c>: <c>(none)</c> の行を出す。<c>FAKE_LLAMA_DEVICES_EXIT</c>: その終了コード(符号つき 10 進)。<c>FAKE_LLAMA_DEVICES_HANG_MS</c>: この時間止まってから答える。
+/// <c>FAKE_LLAMA_DEVICES_GARBAGE=1</c>: 読めない出力を返す。<c>FAKE_LLAMA_DEVICES_LATER</c> + <c>FAKE_LLAMA_DEVICES_MARKER=パス</c>: マーカーが無い最初の 1 回は <c>FAKE_LLAMA_DEVICES</c>、2 回目以降は LATER の行を出す(起こし直しのときに GPU の一覧が変わる模擬)。</item>
+/// <item><c>FAKE_LLAMA_NO_USABLE_GPU=1</c>: 起動時に、標準エラーへ <c>no usable GPU found</c> を含む警告を出して、起動を続ける(GPU を使えない環境の llama-server)。</item>
+/// <item><c>FAKE_LLAMA_FAIL_COUNT=N</c> + <c>FAKE_LLAMA_FAIL_COUNT_MARKER=パス</c>(+ <c>FAKE_LLAMA_FAIL_SKIP=M</c>。既定 0): 起動のうち、最初の M 回は普通に起動し、そのあとの N 回を即座に終了コード 1 で終わらせる
+/// (起動の回数はマーカーのファイルに書く。ポートの再試行が 3 回あるので、N=3 で <c>LlamaServer.StartAsync</c> が 1 回失敗する)。</item>
+/// <item>起動の引数に <c>-dev 名前</c> があって、その名前が <c>--list-devices</c> の一覧に無いときは、<c>invalid device: 名前</c> を出して終了コード 1 で終わる(本物と同じ)。引数は、起動のたびに標準出力の <c>args:</c> の行に出る。</item>
 /// <item><c>FAKE_LLAMA_VERSION_LINE</c>: <c>--version</c> が標準エラーに出す行(既定は本物の形)。<c>FAKE_LLAMA_VERSION_EXIT</c>: その終了コード。</item>
 /// </list>
 /// 別のモード: <c>--sleep</c>(ずっと眠る)、<c>--guard-parent [--no-job] [--exec 実行ファイル -- 引数...]</c>(ジョブオブジェクトを作って子 <c>--sleep</c> を入れ、<c>child pid</c> を標準出力に出して眠る。
@@ -45,6 +52,7 @@ internal static class Program
             Console.Error.WriteLine("built with fake for Windows x86_64");
             return int.Parse(Env("FAKE_LLAMA_VERSION_EXIT") ?? "0", CultureInfo.InvariantCulture);
         }
+        if (args.Length > 0 && args[0] == "--list-devices") return ListDevices();
         if (args.Length > 0 && args[0] == "--sleep")
         {
             Thread.Sleep(Timeout.Infinite);
@@ -62,6 +70,34 @@ internal static class Program
 
     private static int EnvInt(string name, int fallback) =>
         int.TryParse(Env(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : fallback;
+
+    /// <summary>いまの <c>--list-devices</c> の出力の行(デバイスごと。ヘッダーを除く)。</summary>
+    private static string[] CurrentDeviceLines(bool listing)
+    {
+        string[] first = (Env("FAKE_LLAMA_DEVICES") ?? "Vulkan0: NVIDIA GeForce RTX 3070 (8017 MiB, 7240 MiB free)").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string? later = Env("FAKE_LLAMA_DEVICES_LATER");
+        string? marker = Env("FAKE_LLAMA_DEVICES_MARKER");
+        if (later is null || marker is null) return first;
+        if (File.Exists(marker)) return later.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (listing) File.WriteAllText(marker, "listed");   // 一覧を出したことを覚える(起動のときの -dev の確認では、覚えない)
+        return first;
+    }
+
+    private static int ListDevices()
+    {
+        int hang = EnvInt("FAKE_LLAMA_DEVICES_HANG_MS", 0);
+        if (hang > 0) Thread.Sleep(hang);
+        if (Env("FAKE_LLAMA_DEVICES_EXIT") is { } exit) return int.Parse(exit, CultureInfo.InvariantCulture);
+        if (Env("FAKE_LLAMA_DEVICES_GARBAGE") == "1")
+        {
+            Console.Out.WriteLine("this is not a device list");
+            return 0;
+        }
+        Console.Out.WriteLine("Available devices:");
+        if (Env("FAKE_LLAMA_DEVICES_NONE") == "1") Console.Out.WriteLine("  (none)");
+        else foreach (string line in CurrentDeviceLines(listing: true)) Console.Out.WriteLine("  " + line);
+        return 0;
+    }
 
     private static int GuardParent(string[] args)
     {
@@ -158,6 +194,19 @@ internal static class Program
             return 1;
         }
 
+        // 起動の回数を数えて、M 回のあとの N 回だけ失敗する(回数はマーカーのファイルに足していく)
+        if (Env("FAKE_LLAMA_FAIL_COUNT_MARKER") is { } countMarker)
+        {
+            int done = File.Exists(countMarker) ? int.Parse(File.ReadAllText(countMarker).Trim(), CultureInfo.InvariantCulture) : 0;
+            File.WriteAllText(countMarker, (done + 1).ToString(CultureInfo.InvariantCulture));
+            int skip = EnvInt("FAKE_LLAMA_FAIL_SKIP", 0);
+            if (done >= skip && done < skip + EnvInt("FAKE_LLAMA_FAIL_COUNT", 0))
+            {
+                Console.Error.WriteLine("couldn't bind: address already in use (fake counted start failure)");
+                return 1;
+            }
+        }
+
         // DLL を読めない起動では、何も出力せずに、Windows のローダーの終了コード(0xC0000135 など)で終わる。終了コードは符号つき 10 進で渡す(-1073741515 = 0xC0000135)
         if (Env("FAKE_LLAMA_EXIT_CODE") is { } exitCode) return int.Parse(exitCode, CultureInfo.InvariantCulture);
 
@@ -178,8 +227,20 @@ internal static class Program
             return 2;
         }
 
-        // CUDA を初期化できない環境の llama-server は、この行を出して、CPU で起動を続ける
-        if (Env("FAKE_LLAMA_CUDA_INIT_FAILED") == "1") Console.Error.WriteLine("0.00.120.833 E ggml_cuda_init: failed to initialize CUDA: (null)");
+        // -dev に、一覧に無い名前を渡されたら、本物と同じく、終わる
+        int dev = Array.IndexOf(args, "-dev");
+        if (dev >= 0 && dev + 1 < args.Length)
+        {
+            string name = args[dev + 1];
+            if (!CurrentDeviceLines(listing: false).Any(l => l.StartsWith(name + ":", StringComparison.Ordinal)))
+            {
+                Console.Error.WriteLine("invalid device: " + name);
+                return 1;
+            }
+        }
+
+        // GPU を使えない環境の llama-server は、この警告を出して、CPU で起動を続ける
+        if (Env("FAKE_LLAMA_NO_USABLE_GPU") == "1") Console.Error.WriteLine("warning: no usable GPU found, --gpu-layers option will be ignored");
 
         int lines = EnvInt("FAKE_LLAMA_PRINT_LINES", 0);
         for (int i = 1; i <= lines; i++)

@@ -27,7 +27,7 @@ public enum NativeFailureKind
     /// <summary>分けていない失敗(メッセージのとおり)。</summary>
     Other = 0,
 
-    /// <summary>GPU を使えない(GPU・ドライバが無い、DirectML または CUDA を初期化できない)。</summary>
+    /// <summary>GPU を使えない(GPU・ドライバが無い、DirectML・Vulkan で GPU を使えない)。</summary>
     GpuUnavailable,
 
     /// <summary>アプリのフォルダの DLL が足りない・壊れていて、読めない(zip の展開し直しで直る)。</summary>

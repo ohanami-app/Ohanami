@@ -29,6 +29,9 @@ internal static class RuntimeInfo
         return assembly.GetName().Version?.ToString() ?? throw new InvalidOperationException("アプリの版が取れない");
     }
 
+    /// <summary>VLM の実行の方式(<c>runs.runtime_json</c> の <c>method</c>)。llama-server は Vulkan の版だけを同梱し、起動の前に Vulkan 以外のデバイスが無いことを確かめるので、定数でよい(ADR 0057)。</summary>
+    public const string VlmMethod = "Vulkan";
+
     /// <summary>画像の埋め込みの実行プロバイダの名前(ORT の DirectML EP の名前)。</summary>
     public const string DmlExecutionProvider = "DmlExecutionProvider";
 
@@ -126,21 +129,31 @@ internal static class RuntimeInfo
     }
 
     /// <summary>
-    /// VLM の実行の runs.runtime_json: llama-server のビルド(<c>--version</c> の全文・build・commit)、exe のパスと sha256、実際に渡した起動の引数、プロセスの pid とポート、
-    /// 使ったモデルのファイル名と画像トークンの上限。model_id には入れない設定(ビルド・-ngl・-c など)を、実行ごとにここに残す。
+    /// VLM の実行の runs.runtime_json: 実行の方式(<c>method</c>。Vulkan。<see cref="VlmMethod"/>)、使った GPU(<c>gpu</c>。埋め込みの行と同じ形・同じ書き手。
+    /// 実行の頭に選んだ GPU。実行の途中の起こし直しでは書き直さない)、llama-server のビルド(<c>--version</c> の全文・build・commit)、exe のパスと sha256、実際に渡した起動の引数、
+    /// プロセスの pid とポート、GPU の指定(<c>device_arg</c>: <c>-dev</c> の値。付けなかったら null。<c>device_match</c>: 名前の照合の結果 exact・none・ambiguous。
+    /// <c>devices</c>: <c>--list-devices</c> の行。いずれも最初の起動のときの値)、使ったモデルのファイル名と画像トークンの上限。
+    /// model_id には入れない設定(ビルド・-ngl・-c・GPU の指定など)を、実行ごとにここに残す。
     /// </summary>
     public static string VlmRuntimeJson(
-        string executionProvider, string versionText, int build, string commit, string exePath, string exeSha256,
-        IReadOnlyList<string> arguments, int pid, int port, string ggufName, string mmprojName, int? imageMaxTokens)
+        string executionProvider, SelectedGpu gpu, string versionText, int build, string commit, string exePath, string exeSha256,
+        IReadOnlyList<string> arguments, int pid, int port, string? deviceArg, string deviceMatch, IReadOnlyList<string> devices,
+        string ggufName, string mmprojName, int? imageMaxTokens)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executionProvider);
+        ArgumentNullException.ThrowIfNull(gpu);
         ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceMatch);
+        ArgumentNullException.ThrowIfNull(devices);
         var buffer = new ArrayBufferWriter<byte>(1024);
         using (var w = new Utf8JsonWriter(buffer))
         {
             w.WriteStartObject();
             w.WriteNumber("format", Format);
             w.WriteString("execution_provider", executionProvider);
+            w.WriteString("method", VlmMethod);
+            w.WritePropertyName("gpu");
+            GpuJson.Write(w, gpu);
             w.WriteStartObject("llama_server");
             w.WriteString("version_text", versionText);
             w.WriteNumber("build", build);
@@ -151,6 +164,11 @@ internal static class RuntimeInfo
             w.WriteNumber("port", port);
             w.WriteStartArray("arguments");
             foreach (string a in arguments) w.WriteStringValue(a);
+            w.WriteEndArray();
+            if (deviceArg is null) w.WriteNull("device_arg"); else w.WriteString("device_arg", deviceArg);
+            w.WriteString("device_match", deviceMatch);
+            w.WriteStartArray("devices");
+            foreach (string d in devices) w.WriteStringValue(d);
             w.WriteEndArray();
             w.WriteEndObject();
             w.WriteStartObject("model");

@@ -34,9 +34,8 @@
   <!-- DirectML.dll は、通常のビルドでもテストの exe の隣に置く(NuGet のキャッシュから。runtime/ は要らない。内容は App と共有: build/OhanamiDirectML.targets)。 -->
   <Import Project="..\..\build\OhanamiDirectML.targets" />
 
-  <!-- GPU のテスト(Category=Gpu。OHANAMI_GPU_TESTS=1 のときだけ動く手元専用)のために、CUDA ランタイム(llama-server が使う)と VC++ ランタイムの DLL もテストの exe の隣にコピーする。
-       環境変数 OHANAMI_GPU_TESTS=1 でビルドしたときだけ(通常のビルドは runtime/ を要らない)。内容は App と共有(build/OhanamiCudaRuntime.targets)。 -->
-  <Import Project="..\..\build\OhanamiCudaRuntime.targets" Condition="'$(OHANAMI_GPU_TESTS)' == '1'" />
+  <!-- GPU のテスト(Category=Gpu。OHANAMI_GPU_TESTS=1 のときだけ動く手元専用)のために、VC++ ランタイムの DLL もテストの exe の隣にコピーする。
+       環境変数 OHANAMI_GPU_TESTS=1 でビルドしたときだけ(通常のビルドは runtime/ を要らない)。内容は App と共有(build/OhanamiVcRuntime.targets)。 -->
   <Import Project="..\..\build\OhanamiVcRuntime.targets" Condition="'$(OHANAMI_GPU_TESTS)' == '1'" />
 
 </Project>

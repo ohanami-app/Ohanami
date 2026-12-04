@@ -294,11 +294,12 @@ public sealed class VlmRunnerTests
         Assert.Equal(3, fx.StageCount("ocr", "failed"));
         Assert.Equal(3, fx.Count("SELECT count(*) FROM stage_status WHERE stage = 'caption'"));   // 4 枚目は stage_status が無い(次の Start でやり直せる)
         Assert.NotEqual(EnginePhase.Failed, engine!.Phase);   // 準備(検証・起動)の失敗ではない。理由は例外の文(Indexer の LastError)だけで伝える
+        Assert.Equal(EngineStatus.NotCreated.Phase, engine.Phase);   // 待ちの間の Recovering は消える
 
-        // Indexer は、致命的な例外のあとも ReleaseAsync を呼ぶ。サーバが残らない
-        PidRecord record = ChildProcessGuard.Parse(await File.ReadAllTextAsync(fx.Guard.PidFilePath, Ct));
+        // 異常のたびにサーバを捨てて待つので、止めた時点で、サーバは残っていない。Indexer が呼ぶ ReleaseAsync のあとも同じ
+        Assert.False(File.Exists(fx.Guard.PidFilePath));
         await fx.Runner.ReleaseAsync();
-        Assert.True(await FakeLlama.UntilAsync(() => !FakeLlama.IsRunning(record.Pid)));
+        Assert.False(File.Exists(fx.Guard.PidFilePath));
     }
 
     [Fact]
@@ -456,7 +457,7 @@ public sealed class VlmRunnerTests
     public async Task A_server_executable_with_the_wrong_hash_is_fatal()
     {
         using var fx = new VlmFixture("ok");
-        VlmRunner runner = new(fx.Scan.Db, fx.Spec, "x", fx.Settings with { ExpectedExeSha256 = new string('0', 64) }, fx.Guard, new VlmVerifier(), fx.Captions, fx.Scan.Time, fx.Log);
+        VlmRunner runner = new(fx.Scan.Db, fx.Spec, "x", fx.Settings with { ExpectedExeSha256 = new string('0', 64) }, fx.Guard, new VlmVerifier(), fx.Captions, fx.Scan.Time, fx.Log, _ => Task.FromResult(VlmFixture.Selected()));
         await fx.AddImagesAsync(1);
 
         ModelMismatchException ex = await Assert.ThrowsAsync<ModelMismatchException>(() => runner.RunAsync(fx.NewRecorder(), () => false, Ct));

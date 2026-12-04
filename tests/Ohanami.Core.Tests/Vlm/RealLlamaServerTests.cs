@@ -16,7 +16,7 @@ using Xunit;
 namespace Ohanami.Core.Tests.Vlm;
 
 /// <summary>
-/// 実物の llama-server(runtime/llama.cpp/b12110)と実物のモデル(models/Qwen3-VL-8B-Instruct-GGUF)を使う確認(Category=Gpu。
+/// 実物の llama-server(runtime/llama.cpp/b12110-vulkan)と実物のモデル(models/Qwen3-VL-8B-Instruct-GGUF)を使う確認(Category=Gpu。
 /// 環境変数 OHANAMI_GPU_TESTS=1 のときだけ動く手元専用のテスト)。VRAM を約 6GB 使うので、GPU が空いているときに手で実行する。
 /// <code>
 /// $env:OHANAMI_GPU_TESTS = '1'
@@ -37,7 +37,7 @@ public sealed class RealLlamaServerTests
         get
         {
             string runtime = Environment.GetEnvironmentVariable("OHANAMI_RUNTIME_DIR") is { Length: > 0 } d ? d : Path.Combine(RepoPaths.Root, "runtime");
-            return Path.Combine(runtime, "llama.cpp", "b" + VlmCatalog.LlamaServerBuild.ToString(CultureInfo.InvariantCulture), "llama-server.exe");
+            return Path.Combine(runtime, "llama.cpp", VlmOptions.RuntimeBuildDirectoryName, "llama-server.exe");
         }
     }
 

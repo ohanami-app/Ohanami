@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   取るもの(取得元は一次の配布元だけ):
-    1. llama.cpp b12110 の 2 つの zip(GitHub の ggml-org/llama.cpp のリリース)。
-       製品が使うファイルだけを取り出して、<runtime>\llama.cpp\b12110\ に置く(CUDA の 3 つの DLL も、この中)。
+    1. llama.cpp b12110 の Vulkan 版の zip(GitHub の ggml-org/llama.cpp のリリース)。
+       製品が使うファイルだけを取り出して、<runtime>\llama.cpp\b12110-vulkan\ に置く(ADR 0057)。
     2. 通常のテストに要る tokenizer.json(timm/ViT-SO400M-16-SigLIP2-384 のコミット fec784da… の同名のファイル)。
        <models>\ViT-SO400M-16-SigLIP2-384__ohanami\textual\ に置く。
     3. Visual C++ ランタイムの 5 つの DLL は、取らない(取得元は Visual Studio の再配布のフォルダ)。
@@ -18,7 +18,7 @@
   置き場に、同じ名前で中身の違うファイルがあれば、止まる(-Force で上書きする)。全部そろっていれば、何も取らない。
   zip は、%TEMP%\ohanami-fetch に取り、成功したら消す(-KeepDownloads で残す。途中で止まったときは残るが、再開はしない。次は取り直す)。
 
-  取る量: zip で、llama.cpp 約 0.6GB。置く量は、runtime 約 0.6GB。作業の場所に、zip の分の空きが要る。
+  取る量: zip で、llama.cpp 約 40MB。置く量は、runtime 約 0.1GB。作業の場所に、zip の分の空きが要る。
 
 .PARAMETER RuntimeDirectory
   runtime/ に当たるフォルダ。既定は、環境変数 OHANAMI_RUNTIME_DIR、なければリポジトリの runtime/。
@@ -76,19 +76,11 @@ $stageDir = Join-Path $workDir 'stage'
 $llamaBase = 'https://github.com/ggml-org/llama.cpp/releases/download/b12110'
 $sets = @(
     @{
-        Name = 'llama.cpp b12110 (本体)'
-        Url = "$llamaBase/llama-b12110-bin-win-cuda-13.4-x64.zip"
-        Sha256 = 'dc910a969190b5d42e189afd73117f6bbdd8dd8ed6586342c5e0b82cab62c673'
-        Dest = 'llama.cpp\b12110'
+        Name = 'llama.cpp b12110 (Vulkan 版)'
+        Url = "$llamaBase/llama-b12110-bin-win-vulkan-x64.zip"
+        Sha256 = '9732a5e48887ca54d0bfe4af4324dc85fd56cd8cda19b52df3542fa6ebe6874f'
+        Dest = 'llama.cpp\b12110-vulkan'
         Label = 'llama.cpp'
-        EntryDir = ''
-    },
-    @{
-        Name = 'llama.cpp b12110 (CUDA ランタイム)'
-        Url = "$llamaBase/cudart-llama-bin-win-cuda-13.4-x64.zip"
-        Sha256 = '738f8c251ac22b70c3ae6f83a10cf222725df0395246a2cf58f32bdb85fbe668'
-        Dest = 'llama.cpp\b12110'
-        Label = 'cuda (llama.cpp の同梱物)'
         EntryDir = ''
     }
 )

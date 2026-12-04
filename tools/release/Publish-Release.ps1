@@ -38,7 +38,7 @@
   zip の名前に入れる版(Ohanami-<版>-win-x64.zip)。既定は dev。
 
 .PARAMETER RuntimeDirectory
-  runtime/ に当たるディレクトリ(中に llama.cpp\b12110・vcruntime\<版> がある)。
+  runtime/ に当たるディレクトリ(中に llama.cpp\b12110-vulkan・vcruntime\<版> がある)。
 
 .PARAMETER TablePath
   許可の表のファイル。既定は tools/release/allowed-files.tsv(試すときだけ、別の表を指す)。
@@ -114,7 +114,6 @@ function Get-Label([string]$rel) {
     $name = [System.IO.Path]::GetFileName($rel)
     if ($rel -eq 'LICENSE' -or $rel -eq 'THIRD-PARTY-NOTICES.md' -or $rel -match '^licenses/' -or $repositoryPathOf.ContainsKey($rel)) { return 'repository' }
     if ($rel -notmatch '/' -and $name -match '^Ohanami\.(App\.(exe|dll|deps\.json|runtimeconfig\.json)|Core\.dll)$') { return 'ohanami' }
-    if ($name -match '^(cudart|cublas|cublasLt)64_13\.dll$') { return 'cuda (llama.cpp の同梱物)' }
     if ($name -match '^(msvcp140|msvcp140_1|msvcp140_atomic_wait|vcruntime140|vcruntime140_1)\.dll$') { return 'vc++ ランタイム (Visual Studio 2022 の再配布ファイル)' }
     if ($name -match '^(llama-server\.exe|llama.*\.dll|mtmd\.dll|ggml.*\.dll|libomp\.dll)$') { return 'llama.cpp' }
     if ($name -match '^onnxruntime.*\.dll$') { return 'onnxruntime (NuGet)' }

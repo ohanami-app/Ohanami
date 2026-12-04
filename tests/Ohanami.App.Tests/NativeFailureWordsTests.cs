@@ -6,13 +6,13 @@ using Xunit;
 namespace Ohanami.App.Tests;
 
 /// <summary>
-/// 利用者に次の行動を言えるネイティブの失敗(NVIDIA の GPU を使えない・アプリのフォルダのファイルが足りない)の文が、画面に出る形(<c>UiText.Plain</c> のあと)で
+/// 利用者に次の行動を言えるネイティブの失敗(VLM で GPU を使えない・アプリのフォルダのファイルが足りない)の文が、画面に出る形(<c>UiText.Plain</c> のあと)で
 /// そのまま読めること。文は Core が平らな日本語で作る(Core.Tests の NativeFailureTests が文面を固定している)ので、ここでは、画面の経路で崩れない・コードの綴りが出ない・
 /// 準備の失敗の行に 1 度だけ出る、を確かめる。文面は、Core の文と同じものを書き写している(Core の文を変えたら、ここも変える。App は Core の内部の定数を参照できない)。
 /// </summary>
 public sealed class NativeFailureWordsTests
 {
-    private const string Gpu = "NVIDIA の GPU を使えません。NVIDIA のドライバと GPU を確かめてください (CUDA を初期化できませんでした)";
+    private const string Gpu = "GPU を使えません。GPU のドライバを確かめ、Windows を更新してください (Vulkan で GPU を見つけられませんでした)";
 
     private const string FilesWithList =
         "アプリのファイルが足りないか、壊れています。zip を展開し直してください (onnxruntime.dll を読み込めませんでした。足りないファイル: msvcp140.dll、msvcp140_1.dll、msvcp140_atomic_wait.dll、vcruntime140.dll、vcruntime140_1.dll)";
@@ -25,7 +25,7 @@ public sealed class NativeFailureWordsTests
     /// <summary>すべきことを言う、文の先頭の部分(画面が省略記号で切っても、ここまでは見えるように。状態バーでの幅は NativeFailureVisibilityTests が測る)。</summary>
     private static readonly string[] ActionLeads =
     [
-        "NVIDIA の GPU を使えません。NVIDIA のドライバと GPU を確かめてください",
+        "GPU を使えません。GPU のドライバを確かめ、Windows を更新してください",
         "アプリのファイルが足りないか、壊れています。zip を展開し直してください",
     ];
 
