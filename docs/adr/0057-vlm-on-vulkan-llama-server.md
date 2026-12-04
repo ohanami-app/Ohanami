@@ -114,7 +114,7 @@ Vulkan が約 3〜4% 遅い。時間の大半は、`--no-mmproj-offload` の CPU
 
 - 製品の引数は、すべて受け付けられた。モデルは RTX 3070 だけに全 37 層が載り、内蔵の Radeon は、デバイスを指定しないと使われなかった。内蔵の Radeon に `-dev` で載せると動き、1 枚 73〜93 秒かかった(RTX 3070 の 5〜6 倍。濁点・半濁点の誤りは、15 枚の部分集合で CUDA・Vulkan(RTX)と近い水準)。
 - `vulkan-1.dll` が無い環境でのダイアログ: `ggml-vulkan.dll` の、`vulkan-1.dll` を指す名前を、PC に無い名前に書き換えた写しで、`llama-server.exe --list-devices` を動かした。ローダの失敗の道は、`vulkan-1.dll` が無い PC と同じ。ダイアログは出なかった。本物の `vulkan-1.dll` が無い PC・Vulkan 1.2 未満のドライバ・ドライバのファイルが無い場合は、動かしていない(未確認)。
-- Vulkan の最低の版: b12110 の `ggml-vulkan.cpp` の読みでは、起動のときに 2 つを要求する。(1) Vulkan のインスタンスの版が 1.2 以上(`vkEnumerateInstanceVersion` が無い、または 1.2 未満なら `Vulkan 1.2 required` で失敗)。(2) GPU が、16 ビット値をバッファに読み書きする機能(`storageBuffer16BitAccess`。Vulkan 1.1 の機能)を持つこと。持たない GPU は「使えない GPU」として外れる。どちらも、ソースを読んだだけで、実機では動かしていない(未確認)。**ドライバの最低の版(たとえば NVIDIA の何番以降)は、確かめていない**。配布元の記述は、`docs/build.md` の Vulkan の節だけ読んだ(ビルドに要る Vulkan SDK の話で、ドライバの版は無い)。Release の説明は読んでいない(未確認)。README に最低の版を書くなら、対応する GPU の世代を実機で測ってからにする。
+- Vulkan の最低の版: b12110 の `ggml-vulkan.cpp` の読みでは、起動のときに 2 つを要求する。(1) Vulkan のインスタンスの版が 1.2 以上(`vkEnumerateInstanceVersion` が無い、または 1.2 未満なら `Vulkan 1.2 required` で失敗)。(2) GPU が、16 ビット値をバッファに読み書きする機能(`storageBuffer16BitAccess`。Vulkan 1.1 の機能)を持つこと。持たない GPU は「使えない GPU」として外れる。どちらも、ソースを読んだだけで、実機では動かしていない(未確認)。**ドライバの最低の版(たとえば NVIDIA の何番以降)は、確かめていない**。配布元の記述は、`docs/build.md` の Vulkan の節だけ読んだ(ビルドに要る Vulkan SDK の話で、ドライバの版は無い)。Release の説明は読んでいない(未確認)。README が書くのは、(1) の API の版(Vulkan 1.2 以上)だけにする。ドライバの最低の版と、対応する GPU の世代は、実機で測るまで書かない。(2) の機能の条件は、この ADR にだけ書く。
 - 起動の時間: 温かいとき、CUDA 版 2.2〜3.1 秒、Vulkan 版 3.7〜4.2 秒。電源を入れた直後の最初の起動は、Vulkan 版で 106 秒(最初の 1 枚が 48 秒)かかった。この 106 秒は、同じ条件で再現しなかった(下の「最初の起動の時間」)。
 
 ### 大きな画像・文字の多い画像でも、VRAM は増えない

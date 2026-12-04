@@ -367,7 +367,7 @@ internal static class LlamaServerProcesses
 
 /// <summary>
 /// 一時停止の確認 B(合否は GPU 全体 − 起動前 ≤ 700MiB のまま)の参考の表示。合否には使わない(どの値なら解放と言えるかの線は、データを見てから決める)。
-/// (a) llama-server だった pid のインスタンスが残っていないか、(b) ベンチ自身のプロセス(ORT のセッションを持つ)の Dedicated Usage。
+/// (a) llama-server だった pid のインスタンスが残っていないか、(b) ベンチ自身のプロセスの Dedicated Usage。画像の埋め込みのセッションは子プロセスにある(ADR 0056)ので、ベンチ自身は GPU のメモリを持たず、インスタンスが無いのが正常。
 /// </summary>
 internal static class ProcessVramReference
 {

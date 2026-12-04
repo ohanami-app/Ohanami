@@ -52,7 +52,7 @@ internal static class VlmCatalog
     public const int ImageMaxTokens = 3584;
 
     /// <summary>
-    /// llama-server の起動引数のうち、パスとポート(<c>-m</c>、<c>--mmproj</c>、<c>--host</c>、<c>--port</c>)を除いた、評価で決めた最終構成(ADR 0019。CUDA 版で測った)。
+    /// llama-server の起動引数のうち、パスとポート(<c>-m</c>、<c>--mmproj</c>、<c>--host</c>、<c>--port</c>)を除いた、評価で決めた最終構成(ADR 0019。CUDA 版で測った構成で、Vulkan 版でも同じ引数を使う。ADR 0057)。
     /// <c>--image-max-tokens</c> と <c>--no-webui</c>、Vulkan 版で足す <c>-sm none</c> と <c>-dev</c>(ADR 0057)は、製品が足す(評価の構成には無い)ので、ここには入れない。起動はこれを使い、
     /// 評価の出力の取り込みは、評価の run の <c>server_args</c> がこれと同じことを確かめる。
     /// </summary>

@@ -297,7 +297,7 @@ internal sealed class LlamaServer : IAsyncDisposable
     /// <summary>
     /// 終わったプロセスの直近のログ(末尾 40 行)。プロセスの出力が最後まで読まれるのを、上限(<see cref="LlamaServerLaunch.OutputDrainTimeout"/>、既定 2 秒)まで待ってから返す。
     /// 上限までに読み切れなかったら(子孫のプロセスが出力のパイプを握り続けていると、終了のあとも読み終わらない)、末尾に、欠けているかもしれないという一行を足す。
-    /// 異常終了の最後の行(CUDA のメモリ不足など)は、まさに見たい行なので、ログの欠けを黙って返さない。
+    /// 異常終了の最後の行(GPU のメモリ不足など)は、まさに見たい行なので、ログの欠けを黙って返さない。
     /// </summary>
     public async Task<string> LogTailAfterExitAsync()
     {
