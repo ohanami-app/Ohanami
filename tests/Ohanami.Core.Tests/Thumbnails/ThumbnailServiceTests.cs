@@ -93,7 +93,13 @@ public sealed class ThumbnailServiceTests
 
         await env.Service.StopAsync(); // 進行中の仕事が終わるのを待つ
 
-        Assert.True(running.IsCompleted);
+        // 待つ対象は仕事(DB の読み・キャッシュの書き)で、要求した側の Task(running)ではない。running が完了するのは、仕事が終わったあとの継続で、
+        // StopAsync が返った瞬間とは限らない。だから、StopAsync が返った時点のキャッシュの有無を先に見て、そのあとで結果を受け取る。
+        // StopAsync が先に止めれば、仕事は始まらずに SourceUnavailable(キャッシュは無い)。始まっていれば最後まで作って Ok(キャッシュは、もう有る)
+        bool cacheWritten = File.Exists(env.Service.CachePath(hash, 256, 144));
+        ThumbnailResult first = await running.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.Contains(first.Status, new[] { ThumbnailStatus.Ok, ThumbnailStatus.SourceUnavailable });
+        Assert.Equal(first.Status == ThumbnailStatus.Ok, cacheWritten);
         ThumbnailResult after = await env.Service.GetAsync(env.AddImage("b.png", Png(300, 200)), 256, 144, Ct);
         Assert.Equal(ThumbnailStatus.SourceUnavailable, after.Status); // DB に触らず、結果で返す(例外にしない)
     }

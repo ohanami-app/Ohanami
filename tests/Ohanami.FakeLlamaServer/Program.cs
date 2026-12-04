@@ -22,6 +22,7 @@ namespace Ohanami.FakeLlamaServer;
 /// <item><c>FAKE_LLAMA_EXIT_FIRST_MARKER=パス</c>: このファイルが無ければ、作って即座に終了コード 1 で終わる(最初の起動だけ失敗 = ポートの競合の模擬)。</item>
 /// <item><c>FAKE_LLAMA_COMPLETIONS</c>: <c>POST /v1/chat/completions</c> の答え方(カンマ区切りで、リクエストごとに 1 つずつ。最後は繰り返す)。ok / length / 400 / 500 / badjson / extra / think / surrogate / hang / crash(<see cref="Complete"/>)。既定は ok。</item>
 /// <item><c>FAKE_LLAMA_SLOW_MS</c>(slow の待ち。既定 800)、<c>FAKE_LLAMA_MARKER</c>(crashonce / hangonce が、済んだことを覚えるファイル)。</item>
+/// <item><c>FAKE_LLAMA_REQUEST_MARKER</c>: <c>POST /v1/chat/completions</c> を受け取ったら(答える前に)作るファイル。テストが「リクエストの途中」を、時間の決め打ちでなく、このファイルで待つため。</item>
 /// <item><c>FAKE_LLAMA_FAIL_ALWAYS=1</c>: 起動のたびに即座に終了コード 1 で終わる。</item>
 /// <item><c>FAKE_LLAMA_VERSION_HANG_MS</c>: <c>--version</c> がこの時間止まってから答える(タイムアウトの確認)。</item>
 /// <item><c>FAKE_LLAMA_PRINT_LINES=N</c>: 起動時に標準出力と標準エラーへ N 行ずつ出す。</item>
@@ -306,6 +307,7 @@ internal static class Program
                     using (var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8)) request = reader.ReadToEnd();
                     string mode = completionModes[Math.Min(completionCount, completionModes.Length - 1)];
                     completionCount++;
+                    if (Env("FAKE_LLAMA_REQUEST_MARKER") is { } requestMarker) File.WriteAllText(requestMarker, completionCount.ToString(CultureInfo.InvariantCulture));
                     (code, body) = Complete(mode, request, completionCount, ctx);
                 }
                 else

@@ -29,6 +29,13 @@ public sealed class EmbedChildFailureTests
         var states = new List<IndexState>();
         fx.Indexer.StateChanged += s => { lock (states) states.Add(s); };
         fx.Factory.EmbedBehavior = (index, tensor) => index == 2 ? throw Anomaly() : OneHot(tensor);
+        // やり直し(3 回目の Embed)は、Recovering の通知が出たあとにする。状態の通知は間引かれ(間引きの待ちは実時間のタイマー)、
+        // やり直しが先に Ready を報告すると Recovering は 1 度も通知されない。負荷でタイマーが遅れても、通知を待ってから進める
+        fx.Factory.OnEmbed = index =>
+        {
+            if (index != 3) return;
+            Assert.True(SpinWait.SpinUntil(() => { lock (states) return states.Any(s => s.Engine.Phase == EnginePhase.Recovering); }, 30_000), "Recovering の通知が出なかった");
+        };
 
         await fx.Indexer.StartAsync(Embed, Ct);
 
@@ -40,7 +47,7 @@ public sealed class EmbedChildFailureTests
         Assert.Contains(fx.Log.Messages, m => m.StartsWith("WARN ", StringComparison.Ordinal) && m.Contains("異常(1 回目)", StringComparison.Ordinal) && m.Contains("子が応答しない", StringComparison.Ordinal));
         lock (states)
         {
-            // 待ちの間(300ms)に、間引きの通知(100ms 以内)が 1 回は出る。理由が付く
+            // やり直しの前に、Recovering の通知が出ている。理由が付く
             Assert.Contains(states, s => s.Engine.Phase == EnginePhase.Recovering && s.Engine.Message!.Contains("子が応答しない", StringComparison.Ordinal));
             Assert.Equal(EnginePhase.NotCreated, fx.Indexer.State.Engine.Phase);   // 空けたので
         }
