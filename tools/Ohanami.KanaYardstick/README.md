@@ -31,7 +31,7 @@ dotnet run --project tools/Ohanami.KanaYardstick -- gen --work D:\work\kana
 
 # 2. 流す。1 回で 1 つの条件。条件の名前は自由(c1 = 製品の起動のまま、c2 = --image-min-tokens 3584 を足す)
 dotnet run --project tools/Ohanami.KanaYardstick -- run --work D:\work\kana --cond c1 `
-    --llama runtime\llama.cpp\b12110\llama-server.exe `
+    --llama runtime\llama.cpp\b12110-vulkan\llama-server.exe `
     --model models\Qwen3-VL-8B-Instruct-GGUF\Qwen3VL-8B-Instruct-Q4_K_M.gguf `
     --mmproj models\Qwen3-VL-8B-Instruct-GGUF\mmproj-Qwen3VL-8B-Instruct-F16.gguf
 dotnet run --project tools/Ohanami.KanaYardstick -- run --work D:\work\kana --cond c2 --min-tokens 3584 ...(同じ)

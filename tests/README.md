@@ -20,7 +20,7 @@
 pwsh tools/runtime/Get-Runtime.ps1
 ```
 
-- `runtime/llama.cpp/b12110/`(llama.cpp と CUDA の DLL)を取る(zip で約 0.6GB。置くのは約 0.7GB)。zip の SHA-256 と、置くファイルの SHA-256(`tools/release/allowed-files.tsv`)を確かめ、1 つでも違えば止まる。
+- `runtime/llama.cpp/b12110-vulkan/`(llama.cpp の Vulkan 版)を取る。zip の SHA-256 と、置くファイルの SHA-256(`tools/release/allowed-files.tsv`)を確かめ、1 つでも違えば止まる。
 - `models/ViT-SO400M-16-SigLIP2-384__ohanami/textual/tokenizer.json`(約 34MB)を取る。SHA-256 は `models/MANIFEST.tsv` と同じで、テストも、これで確かめる。
 - VC++ ランタイムの 5 つの DLL(`runtime/vcruntime/14.44.35211_x64/`)は、取らない。Visual Studio 2022 または Build Tools の、再配布のフォルダから、表と SHA-256 が同じ物を探して写す。見つからなければ、取り方を案内して終了コード 1 で止まる。
 - 置き場に、同じ名前で中身の違うファイルがあれば止まる(`-Force` で上書き)。そろっていれば、何も取らない。`-SkipRuntime`・`-SkipTokenizer`・`-SkipVc` で、一部を省ける(`Get-Help tools/runtime/Get-Runtime.ps1` に、オプションの一覧がある)。
@@ -66,7 +66,7 @@ dotnet test --project tests/Ohanami.Core.Tests --filter-trait "Category=Private"
 |---|---|
 | `OHANAMI_MODELS_DIR` | `models/` の場所。未指定ならリポジトリのルートの `models/`。git の worktree はモデルのファイルを持たないので、元のリポジトリの `models/` を指す。`Get-Runtime.ps1` も、これを見る |
 | `OHANAMI_RUNTIME_DIR` | `runtime/` の場所。未指定ならリポジトリのルートの `runtime/`。App のビルドと、GPU のテストのビルドで使う。`Get-Runtime.ps1` も、これを見る |
-| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。**ビルドにも効く**: `1` でビルドしたときだけ、テストの exe の隣に CUDA の実行時の DLL(llama.cpp の同梱物)・VC++ ランタイムの DLL をコピーする(`build/OhanamiCudaRuntime.targets`)。DirectML.dll は、このフラグに関わらず、NuGet のパッケージからコピーされる(`build/OhanamiDirectML.targets`) |
+| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。**ビルドにも効く**: `1` でビルドしたときだけ、テストの exe の隣に VC++ ランタイムの DLL をコピーする(`build/OhanamiVcRuntime.targets`)。DirectML.dll は、このフラグに関わらず、NuGet のパッケージからコピーされる(`build/OhanamiDirectML.targets`) |
 
 ## GPU のテストの実行手順(手元専用。テストを回す CI は無い。GitHub Actions は、配布の zip を作るだけ: ADR 0048)
 

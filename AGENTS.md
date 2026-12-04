@@ -44,10 +44,10 @@ tools/
   runtime/                  ビルドとテストに要る runtime/ のファイルと tokenizer.json を、一次の配布元から取って置く PowerShell(Get-Runtime.ps1)
   icon/                     アプリのアイコンの原本(assets/icon/ohanami-icon.png)から、icon.ico と README 用の画像を作り直す PowerShell(New-AppIcon.ps1)
 .github/workflows/          配布の zip を GitHub のランナーで作る・下書きの Release を公開するワークフロー(手で動かす。ADR 0048)
-build/                      ビルドの共通の部品(CUDA の DLL を実行ファイルの隣に置く。Release の PathMap でビルドした PC のパスを DLL に残さない)
+build/                      ビルドの共通の部品(llama.cpp と VC++ ランタイムの DLL を実行ファイルの隣に置く。Release の PathMap でビルドした PC のパスを DLL に残さない)
 spikes/                     使い捨ての検証コード。ソリューションには入っていない
 models/                     モデルのファイル。`MANIFEST.tsv` 以外は Git に入れない
-runtime/                    同梱するバイナリ(CUDA の実行時の DLL・VC++ ランタイム・llama.cpp)。Git に入れない
+runtime/                    同梱するバイナリ(llama.cpp の Vulkan 版・VC++ ランタイム)。Git に入れない
 ```
 
 UI と Core は必ず分離する。Core は `-windows` を付けない TargetFramework にしてあり、WPF / Windows UI 系の型を参照できない。参照しようとしないこと。
@@ -110,7 +110,7 @@ dotnet test --project tests/Ohanami.Core.Tests --filter-not-trait "Category=Mode
 |---|---|
 | `OHANAMI_MODELS_DIR` | `models/` の場所。未指定ならリポジトリのルートの `models/`。git の worktree はモデルのファイルを持たないので、元のリポジトリの `models/` を指す |
 | `OHANAMI_RUNTIME_DIR` | `runtime/` の場所。未指定ならリポジトリのルートの `runtime/`。App のビルドと、GPU のテストのビルドで使う |
-| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。ビルドにも効く: `1` でビルドしたときだけ、テストの実行ファイルの隣に CUDA の実行時の DLL・VC++ ランタイムの DLL をコピーする |
+| `OHANAMI_GPU_TESTS` | `1` のとき、GPU のテストが動く。ビルドにも効く: `1` でビルドしたときだけ、テストの実行ファイルの隣に VC++ ランタイムの DLL をコピーする |
 
 通常のテストは、合成したデータで仕組みが正しく動くかを見る。検索の精度は測らない。精度の評価は、手元のデータで `tools/Ohanami.Bench` と `spikes/` が行う。
 

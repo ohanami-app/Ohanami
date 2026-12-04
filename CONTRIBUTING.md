@@ -9,7 +9,7 @@ Ohanami をソースからビルドして、テストを回し、変更を出す
 | OS | Windows 11(64 ビット)。WPF のアプリなので、Windows 以外ではビルドできません |
 | .NET SDK | `global.json` が決める版(10.0.404。これと同じ版だけが使えます) |
 | GPU | 通常のビルドとテストには要りません。アプリを動かす・GPU のテスト・検索のベンチには、NVIDIA の RTX 系(VRAM 8GB 以上)が要ります |
-| `runtime/` | 同梱する DLL(CUDA の実行時の DLL・VC++ ランタイム・llama.cpp)。Git に入れないので、自分で置きます(下) |
+| `runtime/` | 同梱する DLL(llama.cpp の Vulkan 版・VC++ ランタイム)。Git に入れないので、自分で置きます(下) |
 | `models/` | モデルのファイル。Git に入れません。通常のテストが要るのは、トークナイザの 1 ファイルだけです(下) |
 | Visual Studio 2022 17.14 系(Community か Build Tools。「MSVC v143 - VS 2022 C++ x64/x86 ビルド ツール」を入れる) | 同梱する VC++ ランタイムの 5 つの DLL を、その再配布のフォルダから写します(版 14.44.35211.0。SHA-256 が `tools/release/allowed-files.tsv` と同じ物) |
 | PowerShell 7(`pwsh`) | `tools/` の補助のスクリプト(`Get-Runtime.ps1` など)を動かします。Windows に最初から入っている Windows PowerShell 5.1 では動きません |
@@ -31,11 +31,11 @@ pwsh tools/runtime/Get-Runtime.ps1
 
 | 置き場 | 中身 | 取り方 |
 |---|---|---|
-| `runtime/llama.cpp/b12110/` | llama.cpp のビルド b12110 の、`llama-b12110-bin-win-cuda-13.4-x64.zip` と `cudart-llama-bin-win-cuda-13.4-x64.zip` の中身(2 つを同じフォルダに重ねて展開します) | https://github.com/ggml-org/llama.cpp/releases/tag/b12110 の Assets |
+| `runtime/llama.cpp/b12110-vulkan/` | llama.cpp のビルド b12110 の、`llama-b12110-bin-win-vulkan-x64.zip` の中身(Vulkan 版。CUDA 版は使いません。古い CUDA 版のファイルが残ったフォルダには、重ねて展開しません) | https://github.com/ggml-org/llama.cpp/releases/tag/b12110 の Assets |
 | `runtime/vcruntime/14.44.35211_x64/` | VC++ の再配布ファイル 5 つ(`msvcp140.dll`・`msvcp140_1.dll`・`msvcp140_atomic_wait.dll`・`vcruntime140.dll`・`vcruntime140_1.dll`。版 14.44.35211.0) | Visual Studio 2022 の `VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT\`。変更せずに置きます |
 
 - 製品が使うのは、zip の中身のうち `tools/release/allowed-files.tsv`(1 行 1 ファイル。パス・SHA-256・出どころ)にあるファイルだけです。`Get-Runtime.ps1` は、その分だけを置きます。置いたファイルの SHA-256 は、この表と同じになるはずです。
-- どれが要るかは、`build/*.targets` に 1 ファイルずつ書いてあります。足りないファイルが 1 つでもあると、ビルドが止まります(`OhanamiCudaRuntime.targets` など)。
+- どれが要るかは、`build/*.targets` に 1 ファイルずつ書いてあります。足りないファイルが 1 つでもあると、ビルドが止まります(`OhanamiLlamaServer.targets` など)。
 - 版を替えるときの理由と決まりは、`docs/adr/` の 0017・0042・0044・0055 にあります。
 - `Get-Runtime.ps1` は、置き場ごとに、取得元と版を書いた `SOURCE.txt` を置きます。手で置くときも、同じように添えると、あとで見直せます。
 
