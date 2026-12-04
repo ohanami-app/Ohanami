@@ -94,7 +94,7 @@ internal static class SleepCheckLogic
     public const string EmbedFailed = "埋め込みに失敗した";
     public const string TwiceInARow = "2 回続けた";
     public const string ResumeNotified = "スリープからの復帰の通知を受けた";
-    public const string SessionRecreated = "画像の埋め込みの子を起こし直した";
+    public const string SessionRecreated = Ohanami.Core.Embedding.Child.ChildEmbedder.RestartedLogHead;   // 子のログの文と、同じ定数(文言を変えると、数えなくなるのを防ぐ)
 
     /// <summary>OCR の番号の一致の下限(これ未満は注意。OCR の誤読で 1〜2 枚外れることがある)。</summary>
     public const double OcrMatchMinimum = 0.9;

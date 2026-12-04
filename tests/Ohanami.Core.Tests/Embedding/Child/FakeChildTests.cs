@@ -163,7 +163,15 @@ public sealed class FakeChildTests : IDisposable
             Assert.False(embedder.IsAlive);
         }
         finally { await embedder.StopAsync(); embedder.Dispose(); }
+        AssertNoAbnormalExitLogged();   // こちらから kill した終わりは、異常な終わりとして残さない(ADR 0053)
     }
+
+    /// <summary>
+    /// 「子プロセスが異常に終了した」の記録(終了コード・段・標準エラーの末尾)が無いこと。こちらから kill した子の終了コード(-1)は、残さない。
+    /// 記録は、終わりを見てから非同期で書くので、子を止めて(<c>StopAsync</c> は記録を書き終えるまで待つ)から呼ぶ。
+    /// </summary>
+    private void AssertNoAbnormalExitLogged() =>
+        Assert.DoesNotContain(_log.Messages, m => m.Contains("異常に終了した", StringComparison.Ordinal));
 
     [Fact]
     public async Task A_slow_child_within_the_deadline_still_succeeds()
@@ -206,6 +214,7 @@ public sealed class FakeChildTests : IDisposable
             Assert.False(embedder.IsAlive);
         }
         finally { await embedder.StopAsync(); embedder.Dispose(); }
+        AssertNoAbnormalExitLogged();
     }
 
     // ---- 起こし直し
@@ -223,7 +232,7 @@ public sealed class FakeChildTests : IDisposable
 
             Assert.True(embedder.IsAlive);
             Assert.Equal(Expected(2f), await embedder.EmbedAsync(Tensor(2f), "h", Ct));
-            Assert.Contains(_log.Messages, m => m.Contains("画像の埋め込みの子を起こし直した", StringComparison.Ordinal));
+            Assert.Contains(_log.Messages, m => m.Contains(ChildEmbedder.RestartedLogMessage, StringComparison.Ordinal));
         }
         finally { await embedder.StopAsync(); embedder.Dispose(); }
     }

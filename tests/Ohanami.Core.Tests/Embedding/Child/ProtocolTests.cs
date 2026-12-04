@@ -217,6 +217,17 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public void A_gpu_without_a_dxgi_index_is_described_without_a_dxgi_number()
+    {
+        // --list-gpu で読み戻した GPU には、DXGI の番号が無い(-1 の番兵)。文に「DXGI #-1」と出さない
+        SelectedGpu without = Gpu() with { DxgiIndex = GpuJson.NoDxgiIndex };
+        Assert.DoesNotContain("DXGI", without.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("-1", without.ToString(), StringComparison.Ordinal);
+        Assert.Contains("LUID", without.ToString(), StringComparison.Ordinal);
+        Assert.Contains("DXGI #0", (without with { DxgiIndex = 0 }).ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_failed_selection_round_trips_with_its_reason()
     {
         var inspection = new GpuInspection(new GpuSelection(null, GpuSelectionFailure.OnlyIntegratedGpu, "GPU が見つからない(テスト)"), []);

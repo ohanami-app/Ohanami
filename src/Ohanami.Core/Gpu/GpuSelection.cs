@@ -68,7 +68,7 @@ public sealed record SelectedGpu(string Name, long Luid, int DxgiIndex, ulong De
     public GpuIdentity Identity => new(Luid, Name);
 
     public override string ToString() =>
-        $"{Name} (LUID {GpuIdentity.FormatLuid(Luid)}、DXGI #{DxgiIndex}、専用メモリ {DedicatedBytes / 1048576UL} MiB、ドライバー {DriverVersion ?? "(答えなかった)"})";
+        $"{Name} (LUID {GpuIdentity.FormatLuid(Luid)}、{(DxgiIndex == Embedding.Child.GpuJson.NoDxgiIndex ? "" : $"DXGI #{DxgiIndex}、")}専用メモリ {DedicatedBytes / 1048576UL} MiB、ドライバー {DriverVersion ?? "(答えなかった)"})";
 }
 
 /// <summary>

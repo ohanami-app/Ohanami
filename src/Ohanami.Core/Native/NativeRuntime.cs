@@ -123,7 +123,7 @@ internal static class NativeRuntime
         string directMl = Path.Combine(full, NativeSelfCheck.DirectMLFileName);
         string? found = null;
         try { found = FileVersionInfo.GetVersionInfo(directMl).FileVersion; }
-        catch (Exception e) when (e is IOException or FileNotFoundException) { /* 読めなければ null のまま(版を読めない扱いで止める) */ }
+        catch (Exception e) when (e is IOException or FileNotFoundException or UnauthorizedAccessException) { /* 読めなければ null のまま(版を読めない扱いで止める) */ }
         if (!NativeSelfCheck.PlacedDirectMLVersionIsExpected(found))
         {
             log?.Warning($"アプリのフォルダの {NativeSelfCheck.DirectMLFileName}({directMl})の版が同梱の版と違う: {found ?? "(読めない)"}(同梱の版は {NativeSelfCheck.ExpectedDirectMLVersion})");

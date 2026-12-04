@@ -113,7 +113,8 @@ public sealed class SleepCheckTests
     public void The_embed_child_restart_is_reported_as_information()
     {
         SleepSnapshot none = Snap(sleeps: [Sleep(100, 60)], runs: [new SleepRunRow(1, "embed", At(0), At(300))], embedDone: [10, 20, 30, 170, 180, 190, 200, 210, 220, 230]);
-        SleepSnapshot recreated = none with { Log = [Log(165, "画像の埋め込みの子を起こし直した。環境は最初の子と同じ")] };
+        // 子が実際に書く文を使う(文言が変わると、数えなくなる。この検査は子のログを読む)
+        SleepSnapshot recreated = none with { Log = [Log(165, Ohanami.Core.Embedding.Child.ChildEmbedder.RestartedLogMessage)] };
 
         SleepCheck a = Find(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, none), "ORT の子の起こし直し");
         SleepCheck b = Find(SleepCheckLogic.Evaluate(SleepScenario.SleepEmbed, recreated), "ORT の子の起こし直し");

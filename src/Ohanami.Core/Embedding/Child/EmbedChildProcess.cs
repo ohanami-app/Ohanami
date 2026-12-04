@@ -79,6 +79,8 @@ internal sealed class EmbedChildProcess
     private readonly TaskCompletionSource _exitReported = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _stopTask;
     private volatile bool _stopRequested;
+    /// <summary>時間切れ・取り消しで、こちらから kill した(<see cref="IsAlive"/> には掛けない旗。kill した子の終わり(終了コード -1)を、異常として記録しないためだけに使う)。</summary>
+    private volatile bool _killedByDeadline;
     private volatile bool _broken;
     private volatile bool _ready;
     private int _exitHandled;
@@ -383,9 +385,11 @@ internal sealed class EmbedChildProcess
             return await work.ConfigureAwait(false);
         }
 
+        _killedByDeadline = true;   // kill の前に立てる(kill した子の終了コード -1 の終わりを、異常として記録しない)
         KillQuietly(_process);
-        try { await work.ConfigureAwait(false); }
-        catch (Exception) { /* kill で待ちが終わるときの例外(EOF・切断)。上限か取り消しのほうを返す */ }
+        // kill でパイプが閉じ、待ちは EOF・切断で終わるはず。終わらなくても、上限(KillWait)で諦めて、上限か取り消しのほうを返す
+        try { await work.WaitAsync(_launch.KillWait).ConfigureAwait(false); }
+        catch (Exception) { /* kill で待ちが終わるときの例外(EOF・切断)か、待ちの上限(TimeoutException) */ }
         ct.ThrowIfCancellationRequested();
         throw new EmbedAnomalyException($"子の{what}が {timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} 秒以内に返らなかった。子を止めた");
     }
@@ -452,7 +456,7 @@ internal sealed class EmbedChildProcess
         }
         // こちらから止めた(kill した)終わりは、記録しない(kill した子の終了コードは -1)。
         // 止める直前に、子が自分で落ちていた場合(別のコードで終わる)は、取り違えずに記録する
-        if ((_stopRequested && code == KilledExitCode) || !ChildExitReport.IsAbnormal(code))
+        if (((_stopRequested || _killedByDeadline) && code == KilledExitCode) || !ChildExitReport.IsAbnormal(code))
         {
             _exitReported.TrySetResult();
             return;

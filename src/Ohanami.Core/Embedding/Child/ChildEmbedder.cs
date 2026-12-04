@@ -101,6 +101,12 @@ internal sealed class ChildEmbedder : IImageEmbedder
         if (child.StopFailed) _stopFailed = true;
     }
 
+    /// <summary>起こし直した子が、最初の子と同じ環境だったときのログの文。Bench の SleepCheck(<c>SleepCheckLogic.SessionRecreated</c>)が、この文の頭を読んで数える。</summary>
+    internal const string RestartedLogMessage = RestartedLogHead + "。環境は最初の子と同じ";
+
+    /// <summary><see cref="RestartedLogMessage"/> の頭(SleepCheck が探す句)。</summary>
+    internal const string RestartedLogHead = "画像の埋め込みの子を起こし直した";
+
     public async Task RestartAsync(CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -123,7 +129,7 @@ internal sealed class ChildEmbedder : IImageEmbedder
             ct.ThrowIfCancellationRequested();
         }
         _child = next;
-        _log.Info("画像の埋め込みの子を起こし直した。環境は最初の子と同じ");
+        _log.Info(RestartedLogMessage);
     }
 
     public void Dispose()
