@@ -70,6 +70,7 @@ public sealed class GetRuntimeScriptTests
         [
             "https://github.com/ggml-org/llama.cpp/releases/download/",
             "https://huggingface.co/timm/ViT-SO400M-16-SigLIP2-384/resolve/",
+            "https://download.visualstudio.microsoft.com/download/pr/",                            // VC++ の再配布パッケージ(Microsoft の配布元)
         ];
         List<string> urls = [.. Regex.Matches(script, @"https?://[^\s'""`)]+").Select(m => m.Value)];
         Assert.NotEmpty(urls);
@@ -79,7 +80,29 @@ public sealed class GetRuntimeScriptTests
             Assert.Contains(allowedPrefixes, p => url.StartsWith(p, StringComparison.Ordinal));
         }
 
-        // zip(1 つ)に、SHA-256 の定数がある。tokenizer と合わせて 2 つ
-        Assert.Equal(2, Regex.Matches(script, @"Sha256 = '[0-9a-f]{64}'").Count);
+        // zip(1 つ)と VC++ の再配布パッケージ(1 つ)に、SHA-256 の定数がある。tokenizer と合わせて 3 つ
+        Assert.Equal(3, Regex.Matches(script, @"Sha256 = '[0-9a-f]{64}'").Count);
+    }
+
+    [Fact]
+    public void The_vc_redist_url_carries_the_sha256_constant_and_the_package_is_only_unpacked_with_windows_tools()
+    {
+        string script = Script();
+        Match m = Regex.Match(script, @"\$vcRedist = @\{[^}]*Url = '(https://[^']+)'[^}]*Sha256 = '([0-9a-f]{64})'", RegexOptions.Singleline);
+        Assert.True(m.Success);
+
+        // 配布元の URL は「…/<GUID>/<SHA-256(大文字)>/VC_redist.x64.exe」の形で、途中の SHA-256 が定数と同じ(片方だけ替えた事故を見張る)
+        Match u = Regex.Match(m.Groups[1].Value, @"^https://download\.visualstudio\.microsoft\.com/download/pr/[0-9a-f-]{36}/([0-9A-F]{64})/VC_redist\.x64\.exe$");
+        Assert.True(u.Success);
+        Assert.Equal(m.Groups[2].Value, u.Groups[1].Value.ToLowerInvariant());
+
+        // パッケージは実行しない。取り出しは Windows の expand.exe だけ(7-Zip・Python・インストーラの起動は使わない)
+        Assert.Contains("expand.exe", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Start-Process", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("7z", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("python", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("vswhere", script, StringComparison.OrdinalIgnoreCase);              // Visual Studio の再配布のフォルダを探す道は無い
+        Assert.DoesNotContain("aka.ms", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch(@"&\s*\$exePath|&\s*\$vcRedist", script);
     }
 }

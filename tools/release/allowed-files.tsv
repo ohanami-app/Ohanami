@@ -385,9 +385,9 @@ mscordbi.dll	d3c09b90b6599b15c37c6172cdc6f2e61d63c7c72922a49e4703a0668f8f9af9	.N
 mscorlib.dll	3b72dd3231822316d3f4d649a7c6db115c7829e40978d564b543c4d34f5c5c16	.NET ランタイム
 mscorrc.dll	41ee8d8da7be90058ac9cf3be848871a9b78f60fe6caf82777ea9776ac85f75c	.NET ランタイム
 msquic.dll	d363de7b6b08b3c68f0bc87ae74843cb152067a9ea589a265631895f41a0ca45	.NET ランタイム
-msvcp140.dll	0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9	vc++ ランタイム (Visual Studio 2022 の再配布ファイル)
-msvcp140_1.dll	bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d	vc++ ランタイム (Visual Studio 2022 の再配布ファイル)
-msvcp140_atomic_wait.dll	640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479	vc++ ランタイム (Visual Studio 2022 の再配布ファイル)
+msvcp140.dll	59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685	vc++ ランタイム (VC++ 再配布パッケージの DLL)
+msvcp140_1.dll	1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9	vc++ ランタイム (VC++ 再配布パッケージの DLL)
+msvcp140_atomic_wait.dll	8b10c6bd4c3c427ce7c8be96ef0fef0f8187bc236962be62a03caef834b37dcd	vc++ ランタイム (VC++ 再配布パッケージの DLL)
 mtmd.dll	74a3cace50f6c545cc66e4dc05e2aecf465f146ea1b4000376cd9834598a3e14	llama.cpp
 netstandard.dll	6b7a22cce7004dea2d1747db1f150e2809afa7d41508b1b288f967ec1332f2f5	.NET ランタイム
 onnxruntime.dll	e7eedec6a6f26dc39dc948276a75ef6d2bee3fff944d874ceed0bbd3b97bff40	onnxruntime (NuGet)
@@ -440,8 +440,8 @@ tr/UIAutomationClientSideProviders.resources.dll	c1544021f60a88ed8c2554511c855b1
 tr/UIAutomationProvider.resources.dll	c3a05778e1203680ec621d989830418a72bad402f1da78e767de441a169a6a65	.NET ランタイム
 tr/UIAutomationTypes.resources.dll	ef9f5cbeeb319cc6f0bcd59223e10898a19993f0375e81dc7bc425c6098a7cb5	.NET ランタイム
 tr/WindowsBase.resources.dll	5315c4a11f199cd4eb149f90d6e6dc9e5632afaac832aaf2564f1b94b7682da9	.NET ランタイム
-vcruntime140.dll	d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066	vc++ ランタイム (Visual Studio 2022 の再配布ファイル)
-vcruntime140_1.dll	1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f	vc++ ランタイム (Visual Studio 2022 の再配布ファイル)
+vcruntime140.dll	eb1ee979bf02324712346e5bdbfc59c785388bc50d18cc2688aae4b0734915a0	vc++ ランタイム (VC++ 再配布パッケージの DLL)
+vcruntime140_1.dll	a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63	vc++ ランタイム (VC++ 再配布パッケージの DLL)
 vcruntime140_cor3.dll	d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066	.NET ランタイム
 wpfgfx_cor3.dll	4032bb15f41399123c77a7f02bb19037f213cb32a66159cf1b536bf5f9f1ff92	.NET ランタイム
 zh-Hans/PresentationCore.resources.dll	c38ff390718f1713068659be729c99530ec37d01fef738df1f492bf7022ccde3	.NET ランタイム

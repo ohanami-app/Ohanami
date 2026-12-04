@@ -11,13 +11,12 @@ Ohanami をソースからビルドして、テストを回し、変更を出す
 | GPU | 通常のビルドとテストには要りません。アプリを動かす・GPU のテストには、専用の VRAM が 8GB 以上の GPU が要ります(確かめたのは RTX 3070 です)。検索のベンチ(`tools/Ohanami.Bench`)の VRAM の計測は `nvidia-smi` を使うので、その部分は NVIDIA の GPU が要ります |
 | `runtime/` | 同梱する DLL(llama.cpp の Vulkan 版・VC++ ランタイム)。Git に入れないので、自分で置きます(下) |
 | `models/` | モデルのファイル。Git に入れません。通常のテストが要るのは、トークナイザの 1 ファイルだけです(下) |
-| Visual Studio 2022 17.14 系(Community か Build Tools。「MSVC v143 - VS 2022 C++ x64/x86 ビルド ツール」を入れる) | 同梱する VC++ ランタイムの 5 つの DLL を、その再配布のフォルダから写します(版 14.44.35211.0。SHA-256 が `tools/release/allowed-files.tsv` と同じ物) |
 | PowerShell 7(`pwsh`) | `tools/` の補助のスクリプト(`Get-Runtime.ps1` など)を動かします。Windows に最初から入っている Windows PowerShell 5.1 では動きません |
 | Python | 正解データの作り直しと、モデルの変換にだけ使います。製品・テスト・ビルドは Python を呼びません。リポジトリの外に venv を作ります(`tools/` の各 README) |
 
 NuGet のパッケージは、ビルドのときに取れます(`nuget.org` に接続できること)。
 
-clone したら、最初に 1 回、次を動かします。下の `runtime/` の 2 つと、通常のテストに要る `models/` のトークナイザを、一次の配布元から取り、SHA-256 を確かめて置きます(約 72MB を取ります。VC++ ランタイムだけは、Visual Studio 2022 の再配布のフォルダから写します。詳しくは [tests/README.md](tests/README.md))。
+clone したら、最初に 1 回、次を動かします。下の `runtime/` の 2 つと、通常のテストに要る `models/` のトークナイザを、一次の配布元から取り、SHA-256 を確かめて置きます(約 72MB を取ります。VC++ ランタイムは、Microsoft の再配布パッケージ(約 19MB)から取り出します。Visual Studio は要りません。詳しくは [tests/README.md](tests/README.md))。
 
 ```
 pwsh tools/runtime/Get-Runtime.ps1
@@ -32,7 +31,7 @@ pwsh tools/runtime/Get-Runtime.ps1
 | 置き場 | 中身 | 取り方 |
 |---|---|---|
 | `runtime/llama.cpp/b12110-vulkan/` | llama.cpp のビルド b12110 の、`llama-b12110-bin-win-vulkan-x64.zip` の中身(Vulkan 版。CUDA 版は使いません。古い CUDA 版のファイルが残ったフォルダには、重ねて展開しません) | https://github.com/ggml-org/llama.cpp/releases/tag/b12110 の Assets |
-| `runtime/vcruntime/14.44.35211_x64/` | VC++ の再配布ファイル 5 つ(`msvcp140.dll`・`msvcp140_1.dll`・`msvcp140_atomic_wait.dll`・`vcruntime140.dll`・`vcruntime140_1.dll`。版 14.44.35211.0) | Visual Studio 2022 の `VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT\`。変更せずに置きます |
+| `runtime/vcruntime/14.52.37029_x64/` | VC++ の再配布ファイル 5 つ(`msvcp140.dll`・`msvcp140_1.dll`・`msvcp140_atomic_wait.dll`・`vcruntime140.dll`・`vcruntime140_1.dll`。版 14.52.37029.0) | Microsoft の再配布パッケージ `VC_redist.x64.exe`(取得元は `tools/runtime/Get-Runtime.ps1` に書いてある)の中の DLL。実行せずに、cab から取り出し、変更せずに置きます |
 
 - 製品が使うのは、zip の中身のうち `tools/release/allowed-files.tsv`(1 行 1 ファイル。パス・SHA-256・出どころ)にあるファイルだけです。`Get-Runtime.ps1` は、その分だけを置きます。置いたファイルの SHA-256 は、この表と同じになるはずです。
 - どれが要るかは、`build/*.targets` に 1 ファイルずつ書いてあります。足りないファイルが 1 つでもあると、ビルドが止まります(`OhanamiLlamaServer.targets` など)。

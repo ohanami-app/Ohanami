@@ -61,7 +61,7 @@ public sealed class NativeSelfCheckTests
     {
         string[] names = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
         var modules = Healthy();
-        foreach (string n in names) modules.Add(M(n, dir, "14.44.35211.0"));
+        foreach (string n in names) modules.Add(M(n, dir, "14.52.37029.0"));
         modules.Add(M("msvcp_win.dll", System32));           // OS の部品。名前は似ているが、報告しない
         modules.Add(M("vcruntime140_cor3.dll"));              // .NET 自身の写し(vcruntime140 で始まるので報告には載る。違反にはしない)
 
@@ -72,7 +72,7 @@ public sealed class NativeSelfCheckTests
         {
             LoadedModule m = Assert.Single(r.Modules, x => x.Name == n);
             Assert.Equal(dir.TrimEnd('\\') + "\\" + n, m.Path);
-            Assert.Equal("14.44.35211.0", m.Version);
+            Assert.Equal("14.52.37029.0", m.Version);
         }
         Assert.DoesNotContain(r.Modules, m => m.Name == "msvcp_win.dll");
         Assert.All(names, n => Assert.False(NativeSelfCheck.IsEnforced(n)));

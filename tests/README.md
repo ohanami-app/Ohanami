@@ -22,7 +22,7 @@ pwsh tools/runtime/Get-Runtime.ps1
 
 - `runtime/llama.cpp/b12110-vulkan/`(llama.cpp の Vulkan 版)を取る(zip で約 38MB。置くのは約 85MiB)。zip の SHA-256 と、置くファイルの SHA-256(`tools/release/allowed-files.tsv`)を確かめ、1 つでも違えば止まる。
 - `models/ViT-SO400M-16-SigLIP2-384__ohanami/textual/tokenizer.json`(約 34MB)を取る。SHA-256 は `models/MANIFEST.tsv` と同じで、テストも、これで確かめる。
-- VC++ ランタイムの 5 つの DLL(`runtime/vcruntime/14.44.35211_x64/`)は、取らない。Visual Studio 2022 または Build Tools の、再配布のフォルダから、表と SHA-256 が同じ物を探して写す。見つからなければ、取り方を案内して終了コード 1 で止まる。
+- VC++ ランタイムの 5 つの DLL(`runtime/vcruntime/14.52.37029_x64/`)を取る。Microsoft の再配布パッケージ `VC_redist.x64.exe`(約 19MB)を取り、SHA-256 を確かめ、実行せずに、中の cab から Windows の `expand.exe` で取り出し、置く DLL の SHA-256(`tools/release/allowed-files.tsv`)を確かめる。取れない・取り出せない・SHA-256 が違うときは、手で置く案内を出して、何も置かず、終了コード 1 で止まる。
 - 置き場に、同じ名前で中身の違うファイルがあれば止まる(`-Force` で上書き)。そろっていれば、何も取らない。`-SkipRuntime`・`-SkipTokenizer`・`-SkipVc` で、一部を省ける(`Get-Help tools/runtime/Get-Runtime.ps1` に、オプションの一覧がある)。
 
 `Ohanami.Core.Tests` の通常の実行だけなら、`-SkipRuntime -SkipVc` で足りる(トークナイザの 1 ファイルだけが要る。無ければ、テストは skip でなく**失敗**する)。`Ohanami.App`・`Ohanami.Bench` と、それらを参照するテスト(`Ohanami.App.Tests`・`Ohanami.Bench.Tests`)、ソリューション全体のビルドは、`runtime/` の全部が要る(`build/*.targets` が、1 ファイルずつ、無ければビルドを止める)。
