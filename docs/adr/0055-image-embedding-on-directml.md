@@ -1,4 +1,4 @@
-# 0055. 画像の特徴ベクトルは、DirectML でアプリの中で動かし、GPU の会社を問わない
+# 0055. 画像の特徴ベクトルは、DirectML で動かし、GPU の会社を問わない
 
 状態: 採用
 
@@ -18,7 +18,7 @@ DirectML(DirectX 12 経由で、AMD・Intel・NVIDIA の GPU で機械学習を�
 
 ## 決定
 
-**画像側の特徴ベクトルは、ORT 1.24.4 の DirectML 版と DirectML 1.15.4 で、アプリのプロセスの中で動かす。** CUDA EP と cuDNN は使わない。テキスト側(CPU)・モデル・出力の形は変えない(0011)。
+**画像側の特徴ベクトルは、ORT 1.24.4 の DirectML 版と DirectML 1.15.4 で動かす。** 動かすプロセスは 0056(画像の埋め込みの子プロセス)で決める。CUDA EP と cuDNN は使わない。テキスト側(CPU)・モデル・出力の形は変えない(0011)。
 
 - **パッケージ**: `Microsoft.ML.OnnxRuntime.Gpu` 1.31.1 を外し、`Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 と `Microsoft.AI.DirectML` 1.15.4 を足す。版は固定する。DirectML の NuGet は 1.24.4 が最後で、ここから上げる先が無い。
 - **`DirectML.dll` を置く**: `Microsoft.AI.DirectML` の build 資産は、Core のような AnyCPU のプロジェクトでは、それを推移参照するプロジェクトの出力に DLL を置かない。そこで、`build/OhanamiDirectML.targets` が、NuGet のキャッシュ(`bin/x64-win/DirectML.dll`)から、`DirectML.dll` だけを、名前を指定して出力に置く。exe を作る App・Bench・Core.Tests が取り込む。無ければビルドを止める。pdb と `DirectML.Debug.dll` は置かない。
@@ -51,7 +51,7 @@ DirectML(DirectX 12 経由で、AMD・Intel・NVIDIA の GPU で機械学習を�
 
 ## 根拠
 
-測ったのは、RTX 3070(VRAM 8GB)の PC と、内蔵の Radeon、Windows 標準の Basic Render Driver(WARP。GPU の無い PC の代わり)。モデルは SigLIP2(0011)で、画像は作った 30 枚と、乱数の種から作った入力。手元のデータ(私物の画像・DB)は使っていない。測った数字の元のファイルは公開していない。
+測ったのは、RTX 3070(VRAM 8GB)の PC と、内蔵の Radeon、Windows 標準の Basic Render Driver(WARP。GPU の無い PC の代わり)。モデルは SigLIP2(0011)で、画像は作った 30 枚と、乱数の種から作った入力。手元のデータ(私物の画像・DB)は使っていない。測った数字の元のファイルは公開していない。測定は、ORT をプロセスの中で動かして行った(子プロセスで動かす前。0056)。
 
 次の表は、1 つのセッションで同じ 30 枚を繰り返して 1030 枚を続けて流したときの、速さとメモリ(0011 の線の測り方と同じ)。CUDA は ORT 1.31.1、DirectML は ORT 1.24.4。GPU は、ほかのプロセスに使われていない状態。
 
@@ -110,6 +110,6 @@ GPU のほかのアプリが VRAM を多く使っている状態(約 4.5GiB)で�
 - DirectML の ORT の NuGet が、1.24.4 より新しい版で出る。または、WinML に、DML EP と同じ形(プロセス内、`device_id` で GPU を選ぶ)で動く道ができる。移行を比べる。
 - 使う ORT の版を上げる必要が出る(モデルの演算が、1.24.4 の DML EP に無い、など)。自前のビルドか WinML を検討する。
 - モデルを替える(0006)。opset と、DML EP で全ノードが動くことを、測り直す。
-- 破棄後の VRAM が戻らなくなる、連続処理で増え続ける、速さが落ちる。GPU の処理を別プロセスにする(0011)。
+- 破棄後の VRAM が戻らなくなる、連続処理で増え続ける、速さが落ちる。ORT・DirectML の版や設定を見直す(別プロセスにすることは 0056 で決めた)。
 - `DirectML.dll` の使用許諾条件の 2 項 a) が、実際に何を送るかが分かる。または、ETW を止める手段が見つかる(0053)。
 - Radeon の専用 GPU や、Intel の GPU で、速さと結果を測る機会があったとき。
