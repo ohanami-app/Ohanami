@@ -14,7 +14,7 @@ namespace Ohanami.FakeEmbedder;
 /// 状態を残す動きは、環境変数 <c>OHANAMI_FAKE_EMBEDDER_MARKER</c> のファイルを使う(起こし直した子が、前の子の動きを知る手がかり)。
 /// <list type="bullet">
 /// <item><c>ok</c>: あいさつ(Ok)を送り、要求に答える。答えは、テンソルの先頭の値から決まる決まった値(1152 個、値は 1 + 添字 + テンソルの先頭の値)。</item>
-/// <item><c>die-before-hello</c>: あいさつを送る前に、終了コード 7 で終わる。<c>hang-hello</c>: あいさつを送らず、止まる。</item>
+/// <item><c>die-before-hello</c>: あいさつを送る前に、終了コード 7 で終わる(<c>die-before-hello:&lt;コード&gt;</c> は、そのコードで終わる)。<c>hang-hello</c>: あいさつを送らず、止まる。</item>
 /// <item><c>unusable:&lt;種類&gt;</c>: あいさつの結果を unusable(failure_kind = 種類)にして終わる。<c>hello-failed-then-ok</c>: 1 回目はあいさつの結果が failed、2 回目から ok。</item>
 /// <item><c>die-always-mid-request</c>: 要求を読んだあと、答えずに終了コード 9 で終わる。<c>die-once-mid-request</c>: 最初の子だけ、そうする。<c>die-after:&lt;n&gt;</c>: 子ごとに n 枚答えたあと、次の要求で終わる。</item>
 /// <item><c>hang</c>: 要求を読んだあと、答えずに止まる。<c>slow:&lt;ミリ秒&gt;</c>: 答えるまで待つ。</item>
@@ -58,7 +58,7 @@ internal static class Program
         switch (mode)
         {
             case "die-before-hello":
-                return 7;
+                return arg.Length > 0 ? int.Parse(arg) : 7;
             case "hang-hello":
                 await Task.Delay(Timeout.Infinite, ct);
                 return 0;
