@@ -32,8 +32,20 @@ public sealed class GpuSelectionMessagesTests
     [Fact]
     public void The_sentences_without_arguments_are_fixed()
     {
-        Assert.Equal("GPU を使えません。GPU のドライバを確かめてください (Windows が見つけた GPU は、ソフトウェアで動くものだけでした)", GpuSelectionMessages.NoHardwareGpu());
-        Assert.Equal("専用のメモリを持つ GPU を使えません。専用の GPU (VRAM 8GB 以上) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)", GpuSelectionMessages.OnlyIntegratedGpu());
+        Assert.Equal("GPU を使えません。GPU のドライバが入っているか確かめてください (Windows が見つけたのは、GPU の代わりに CPU で画面を描く仕組みだけでした)", GpuSelectionMessages.NoHardwareGpu());
+        Assert.Equal("内蔵でない別付けの GPU が見つかりません。別付けの GPU (VRAM 8GB 以上) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)", GpuSelectionMessages.OnlyIntegratedGpu());
+    }
+
+    [Fact]
+    public void The_sentences_call_a_GPU_that_is_not_built_in_a_separate_GPU_and_do_not_use_words_a_reader_cannot_place()
+    {
+        // 「専用」は VRAM の専用メモリを指す。内蔵でない GPU は「別付けの GPU」と言う
+        Assert.DoesNotContain("専用の GPU", GpuSelectionMessages.OnlyIntegratedGpu(), StringComparison.Ordinal);
+        Assert.DoesNotContain("専用のメモリを持つ", GpuSelectionMessages.OnlyIntegratedGpu(), StringComparison.Ordinal);
+        Assert.StartsWith("内蔵でない別付けの GPU が見つかりません。", GpuSelectionMessages.OnlyIntegratedGpu(), StringComparison.Ordinal);
+        // 「ソフトウェアで動く GPU」は、何のことか伝わらない。何が見つかったかを、CPU で画面を描く仕組みと言う
+        Assert.DoesNotContain("ソフトウェア", GpuSelectionMessages.NoHardwareGpu(), StringComparison.Ordinal);
+        Assert.Contains("CPU で画面を描く仕組み", GpuSelectionMessages.NoHardwareGpu(), StringComparison.Ordinal);
     }
 
     [Fact]
