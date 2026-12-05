@@ -40,7 +40,7 @@ ORT の部分は、次のとおり。
 止められない ORT の 4 種(環境を作る瞬間に出る `ProcessInfo`・`RegisterEpLibraryStart`・`RegisterEpLibraryEnd`・`DriverInfo`)の中身は、全部 README に書く。環境は、アプリ本体と子プロセスのそれぞれが作るので、4 種もそれぞれが出す(子は、起こし直すたびにも出す)。測った範囲では、次のとおり(根拠の「何が出るか」の表)。
 
 - `ProcessInfo`: ORT の版、デバッガーが付いているか、公式ビルドか、フレームワークの名前、動いている Windows のサービスの名前(測ったときは空)。同梱している 1.24.4 には、CPU の名前・論理プロセッサの数・メモリの量(MB)は無かった(1.31.1 には付く)。
-- `DriverInfo`: PC にある表示アダプターの全部(単体 GPU と内蔵 GPU の両方)の名前と、ドライバの版。
+- `DriverInfo`: PC にある表示アダプターの全部(別付けの GPU と内蔵 GPU の両方)の名前と、ドライバの版。
 - `RegisterEpLibraryStart`・`RegisterEpLibraryEnd`: 実行プロバイダーのライブラリの名前。
 - DirectML の `ProcessInfo`(ORT の `ProcessInfo` とは別のプロバイダーが出す): GPU で動かす設定にした時点で 1 件。中身は真偽値 1 つ(測ったときは `true`)。
 
@@ -77,7 +77,7 @@ ORT の部分は、次のとおり。
 |---|---|---|
 | 環境を作る(止められない) | ProcessInfo | ORT の版・デバッガーが付いているか・公式ビルドか・フレームワークの名前・サービスの名前(空)。1.31.1 は CPU の名前・論理プロセッサの数・メモリの量(MB)も |
 | | RegisterEpLibraryStart・RegisterEpLibraryEnd | 実行プロバイダーのライブラリの名前 |
-| | DriverInfo | 表示アダプターの全部(単体と内蔵)の名前とドライバの版 |
+| | DriverInfo | 表示アダプターの全部(別付けと内蔵)の名前とドライバの版 |
 | セッションを作る | ModelLoadStart/End・SessionCreationStart/End・ProviderOptions・SessionCreation(1.31.1 は EpDeviceUsage も) | モデルのファイル名・グラフの名前・演算の定義の領域と版・プロバイダーのオプション |
 | 推論・破棄 | EvaluationStart/Stop・RuntimePerf(1.31.1 は EpDeviceUsage も) | 回数・時間 |
 

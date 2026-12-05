@@ -17,7 +17,7 @@ Windows 向けのローカル完結型スクリーンショット検索アプリ
   - 全文検索: FTS5 + `unicode61`。日本語は C# 側で文字 bigram に分割してから投入する
   - ベクトル: sqlite-vec は使わず、普通の表に入れてメモリ上で総当たりする(1 万件で約 46MB)。件数が増えて必要になったら sqlite-vec に替える
 - テスト: xunit.v3 を Microsoft.Testing.Platform で動かす(`global.json`)
-- 対象環境: Windows 11、専用の VRAM が 8GB 以上で Vulkan 1.2 以上に対応した GPU、RAM 16GB 以上(確かめたのは RTX 3070 8GB。単体の Radeon では確かめていない。開発機は RTX 3070 8GB / RAM 64GB)
+- 対象環境: Windows 11、専用の VRAM が 8GB 以上で Vulkan 1.2 以上に対応した GPU、RAM 16GB 以上(確かめたのは RTX 3070 8GB。別付けの Radeon では確かめていない。開発機は RTX 3070 8GB / RAM 64GB)
 
 ## ソリューションの構成
 

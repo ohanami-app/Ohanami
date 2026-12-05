@@ -9,6 +9,8 @@ namespace Ohanami.Core.Gpu;
 /// 文の形は、0047 と同じ「<b>使えないものと、すべきことを先に。細部は、括弧の後ろに</b>」(画面は長い文を省略記号で切るので、切れても、すべきことが見えるように):
 /// <code>{使えないもの}を使えません。{すべきこと} ({細部})</code>
 /// DirectML を使えないとき・Vulkan を使えないときの文も、この形に合わせる(「{何}を使えません。{すべきこと} ({細部})」)。
+/// 「無い」ことを言う文は、「{何}が見つかりません。{すべきこと} ({細部})」と言う(先頭の文が「ません」で終わる形は同じ)。
+/// 内蔵でない GPU(別のカードとして付いているもの)は「別付けの GPU」と呼ぶ。「専用の GPU」とは言わない(「専用」は、VRAM の専用メモリを指す)。
 /// 括弧の前の空白は半角 1 つ。細部の名前(HRESULT・MiB)は、調べる手がかりとして括弧の中に残す。
 /// </summary>
 internal static class GpuSelectionMessages
@@ -18,11 +20,11 @@ internal static class GpuSelectionMessages
 
     /// <summary>実体のある GPU が 1 つも無い(ソフトウェアのアダプターだけ)。</summary>
     public static string NoHardwareGpu() =>
-        "GPU を使えません。GPU のドライバを確かめてください (Windows が見つけた GPU は、ソフトウェアで動くものだけでした)";
+        "GPU を使えません。GPU のドライバが入っているか確かめてください (Windows が見つけたのは、GPU の代わりに CPU で画面を描く仕組みだけでした)";
 
     /// <summary>内蔵 GPU しか無い。</summary>
     public static string OnlyIntegratedGpu() =>
-        $"専用のメモリを持つ GPU を使えません。専用の GPU ({VramGuide}) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)";
+        $"内蔵でない別付けの GPU が見つかりません。別付けの GPU ({VramGuide}) を載せた PC で使ってください。載せている場合は、その GPU のドライバが入っているか確かめてください (見つかったのは内蔵 GPU だけでした)";
 
     /// <summary>
     /// いちばん大きい専用メモリが、線に届かない。止まるのは、VRAM を多く使う VLM の段(テキスト検索のインデックスを作る段)だけ。
