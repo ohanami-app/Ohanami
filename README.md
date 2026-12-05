@@ -2,7 +2,7 @@
 
 # Ohanami
 
-Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. Ohanami is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and a discrete GPU with 8 GB or more of dedicated video memory that supports Vulkan 1.2 or later. It has only been verified on an RTX 3070, not on a standalone Radeon. The documentation and the code comments are in Japanese.
+Ohanami is a local-only screenshot search app for Windows, made for game screenshots. It began as a replacement for Screenshots.ai, which shut down. Ohanami is a free way to transcribe and search game screenshots. It is built to run within what an RTX 3070 can handle. Each image gets an index of its on-screen text, a short description and an image feature vector. You can find a screenshot by what a character said, what was going on, or how it looks. Images, search words and the index never leave your PC. The only network access is downloading the model files, and only when you press a button. It needs Windows 11 and a discrete GPU with 8 GB or more of dedicated video memory that supports Vulkan 1.2 or later. It has only been verified on an RTX 3070, not on a discrete Radeon. The documentation and the code comments are in Japanese.
 
 ゲームのスクリーンショットを、セリフ・場面の文脈・見た目で探せる、Windows 向けのアプリです。外部のサービスは使わず、画像・検索語・インデックスは PC の中に置きます。
 
@@ -49,7 +49,7 @@ Ohanami is a local-only screenshot search app for Windows, made for game screens
 | 項目 | 必要なもの |
 |---|---|
 | OS | Windows 11(64 ビット) |
-| GPU | 専用のビデオメモリが 8GB 以上の GPU で、Vulkan 1.2 以上に対応したもの。確かめたのは RTX 3070 です。単体の Radeon では確かめていません。内蔵 GPU だけの PC では、動きません(止まって、理由を出します)。GPU のドライバが入っていない PC(Windows が GPU の代わりに CPU で画面を描いている状態)でも、同じです。専用のビデオメモリが 7GiB に満たない GPU では、テキスト検索のインデックス(VLM の段)が作れず、止まります。特徴ベクトルの段が動くかは、確かめていません |
+| GPU | 専用のビデオメモリが 8GB 以上の GPU で、Vulkan 1.2 以上に対応したもの。確かめたのは RTX 3070 です。別付けの Radeon では確かめていません。内蔵 GPU だけの PC では、動きません(止まって、理由を出します)。GPU のドライバが入っていない PC(Windows が GPU の代わりに CPU で画面を描いている状態)でも、同じです。専用のビデオメモリが 7GiB に満たない GPU では、テキスト検索のインデックス(VLM の段)が作れず、止まります。特徴ベクトルの段が動くかは、確かめていません |
 | GPU のドライバ | Vulkan 1.2 以上に対応した GPU とドライバ。ドライバの最低の版は、確かめていません。確かめたのは、NVIDIA の 610.88 です |
 | メモリ | 16GB 以上 |
 | ディスクの空き | アプリの展開後が約 0.3GB、モデルが約 10.8GB(下の「最初の起動」)。インデックスとサムネイルの分は、画像の枚数に応じて増えます |
@@ -107,7 +107,7 @@ Get-FileHash .\Ohanami-<版>-win-x64.zip -Algorithm SHA256
 同梱している部品や Windows の仕組みが、Ohanami とは別に、診断の記録を出すことがあります。止められるものは止め、止められないものはここに書きます(0053)。調べた部品は ONNX Runtime と DirectML です。llama.cpp・SkiaSharp・SQLite など、ほかの部品は調べていません。
 
 - ONNX Runtime(画像の特徴ベクトルを計算する部品)は、診断のイベントを Windows の ETW(プログラムが出した記録を、受け手のプログラムが受け取る Windows の仕組み)に出す作りです。Ohanami は、ONNX Runtime を 2 つのプロセスで使います。検索語の側(CPU)はアプリ本体、画像の側(GPU)は子プロセス `Ohanami.Embedder.exe` です。どちらのプロセスも、ONNX Runtime を使い始めた直後と、セッション(モデルを動かす単位)を作るたびに、この出力を止めます。
-  - 止められないのは、使い始める瞬間に出る 4 種のイベントです。アプリ本体と子プロセスが、それぞれ出します(子プロセスは、起こすたびに出します)。PC にある表示アダプターの全部(単体と内蔵)の名前とドライバの版、ONNX Runtime の版、実行プロバイダー(GPU で動かすための部品)のライブラリの名前が含まれます。同梱の版(1.24.4)では、CPU の名前やメモリの量は含まれていませんでした。
+  - 止められないのは、使い始める瞬間に出る 4 種のイベントです。アプリ本体と子プロセスが、それぞれ出します(子プロセスは、起こすたびに出します)。PC にある表示アダプターの全部(別付けと内蔵)の名前とドライバの版、ONNX Runtime の版、実行プロバイダー(GPU で動かすための部品)のライブラリの名前が含まれます。同梱の版(1.24.4)では、CPU の名前やメモリの量は含まれていませんでした。
   - セッションを作ったあとの推論の途中で ETW の受け手が新しく始まったときは、次にセッションを作るまで、推論の回数と時間のイベントが出ます。
   - 手元の測定(合成のモデル)では、画像の中身や検索語は出ていませんでした。
   - 開発機の Windows では、診断データを集める仕組み(`Diagtrack`)が、この記録を受ける設定を持っています。そこから Microsoft へ送られるかどうかは、確かめていません。

@@ -24,7 +24,7 @@ internal static class GpuSelectionMessages
 
     /// <summary>内蔵 GPU しか無い。</summary>
     public static string OnlyIntegratedGpu() =>
-        $"内蔵でない別付けの GPU が見つかりません。別付けの GPU ({VramGuide}) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)";
+        $"内蔵でない別付けの GPU が見つかりません。別付けの GPU ({VramGuide}) を載せた PC で使ってください。載せている場合は、その GPU のドライバが入っているか確かめてください (見つかったのは内蔵 GPU だけでした)";
 
     /// <summary>
     /// いちばん大きい専用メモリが、線に届かない。止まるのは、VRAM を多く使う VLM の段(テキスト検索のインデックスを作る段)だけ。

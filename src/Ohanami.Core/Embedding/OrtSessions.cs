@@ -174,7 +174,7 @@ internal static class OrtSessions
     /// <list type="bullet">
     /// <item>止める API は、環境ができてから呼ぶ作りで、環境を作る前には呼べない。だから、環境を作る瞬間に出るイベントは止められない。止まるのは、そのあとのイベント(セッションの作成・推論・破棄)から。
     ///   止められないのは ProcessInfo(ORT の版・デバッガーの有無・公式ビルドか・サービスの名前。同梱の 1.24.4 には CPU の名前・メモリの量は無い)、
-    ///   RegisterEpLibraryStart/End(実行プロバイダーのライブラリの名前)、DriverInfo(表示アダプターの全部、単体と内蔵の名前とドライバの版)。README にも同じ内容を書く。
+    ///   RegisterEpLibraryStart/End(実行プロバイダーのライブラリの名前)、DriverInfo(表示アダプターの全部、別付けと内蔵の名前とドライバの版)。README にも同じ内容を書く。
     ///   DirectML.dll は、ORT とは別の ETW のプロバイダー(Microsoft.Windows.AI.MachineLearning.Dml)を持ち、この API では止まらない(ADR 0053・0055)。</item>
     /// <item>止めた状態は、ETW のセッションがこのプロセスの途中から始まると、ORT 自身が元に戻す(有効化の通知が、内部の旗を上書きする)。
     ///   そのため 1 回だけでなく、セッションを作るたびに呼び直す。呼びは内部の旗(bool)を false にするだけで、状態も費用も増えない。

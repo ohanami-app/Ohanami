@@ -33,7 +33,7 @@ public sealed class GpuSelectionMessagesTests
     public void The_sentences_without_arguments_are_fixed()
     {
         Assert.Equal("GPU を使えません。GPU のドライバが入っているか確かめてください (Windows が見つけたのは、GPU の代わりに CPU で画面を描く仕組みだけでした)", GpuSelectionMessages.NoHardwareGpu());
-        Assert.Equal("内蔵でない別付けの GPU が見つかりません。別付けの GPU (VRAM 8GB 以上) を載せた PC で使ってください (見つかったのは内蔵 GPU だけでした)", GpuSelectionMessages.OnlyIntegratedGpu());
+        Assert.Equal("内蔵でない別付けの GPU が見つかりません。別付けの GPU (VRAM 8GB 以上) を載せた PC で使ってください。載せている場合は、その GPU のドライバが入っているか確かめてください (見つかったのは内蔵 GPU だけでした)", GpuSelectionMessages.OnlyIntegratedGpu());
     }
 
     [Fact]
