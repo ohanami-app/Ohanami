@@ -33,8 +33,8 @@ public sealed class ShellBoundaryGuardTests
         (@"\bSHParseDisplayName\b|\bSHOpenFolderAndSelectItems\b", ["ShellActions.cs"], "エクスプローラーで表示(シェル API)"),
         (@"\bProcess\.Start\b|\bProcessStartInfo\b", [], "他のプロセスの起動"),
         (@"\bMessageBox\.Show\b", ["IndexPanel.cs", "Program.cs", "SetupWindow.cs"], "メッセージボックス(IndexPanel はボタンのハンドラの中だけ。Program は起動の失敗。SetupWindow は、取っている最中に閉じようとしたとき、1 つだけ)"),
-        (@"\bOpenFolderDialog\b|\bOpenFileDialog\b|\bSaveFileDialog\b", ["IndexPanel.cs"], "ファイル・フォルダのダイアログ(ボタンのハンドラの中だけ)"),
-        (@"\.ShowDialog\(", ["IndexPanel.cs", "TagPromptWindow.cs", "StartupGate.cs"], "モーダルの画面(StartupGate は、起動の関門のセットアップの画面。テストは画面を出さない口を渡す)"),
+        (@"\bOpenFolderDialog\b|\bOpenFileDialog\b|\bSaveFileDialog\b", ["FolderPicker.cs"], "ファイル・フォルダのダイアログ(FolderPicker だけ。ダイアログのあとに、エラー報告を止める旗を立て直す。ADR 0053)"),
+        (@"\.ShowDialog\(", ["FolderPicker.cs", "TagPromptWindow.cs", "StartupGate.cs"], "モーダルの画面(FolderPicker はフォルダを選ぶダイアログ。StartupGate は、起動の関門のセットアップの画面。テストは画面を出さない口を渡す)"),
         (@"\bDragDrop\.DoDragDrop\b", ["IShellActions.cs", "ThumbnailGridControl.cs"], "OS のドラッグ(詳細画面は IShellActions 経由。一覧は実際のマウスの操作でしか届かない)"),
         (@"\bShellActions\.", ["IShellActions.cs"], "ShellActions の呼び出しは SystemShellActions だけ"),
         (@"\bSystemShellActions\b", ["IShellActions.cs", "ResultsPanel.cs", "IndexPanel.cs", "Program.cs"], "本物のシェルの実装を使うのは、ResultsPanel の 2 つ引数の組み立てと、IndexPanel の既定(失敗の一覧の「エクスプローラーで表示」の先。テストは偽のシェルを渡す)と、Program(起動の関門のセットアップの画面)だけ"),
@@ -76,6 +76,26 @@ public sealed class ShellBoundaryGuardTests
             violations.AddRange(ProductViolations(name, File.ReadAllText(file)));
         }
         Assert.True(violations.Count == 0, "許可の表に無いファイルが、利用者の環境に届く API を使っている:\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void FolderPicker_sets_the_error_report_flag_again_in_a_finally_after_ShowDialog()
+    {
+        string source = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Ohanami.App", "FolderPicker.cs"));
+
+        Assert.True(HasFinallyReapplyAfterShowDialog(source), "FolderPicker.cs の ShowDialog が、try ... finally { 立て直し } の中に無い(ダイアログは、閉じたあともエラーモードを置き換えたままにする。ADR 0053)");
+    }
+
+    [Theory]
+    [InlineData(@"try { return d.ShowDialog(o) == true ? d.FolderName : null; } finally { AfterDialog(log, WindowsErrorReporting.Reapply); }", true)]
+    [InlineData(@"try { return d.ShowDialog(o) == true ? d.FolderName : null; } finally { log.Info(""x""); }", false)]                    // finally に立て直しが無い
+    [InlineData(@"var r = d.ShowDialog(o); try { return r; } finally { WindowsErrorReporting.Reapply(); }", false)]                    // ShowDialog が try の外
+    [InlineData(@"try { return d.ShowDialog(o); } catch (Exception) { WindowsErrorReporting.Reapply(); throw; }", false)]              // finally でなく catch(例外のときしか通らない)
+    [InlineData("try { return d.ShowDialog(o); } finally { }\nWindowsErrorReporting.Reapply();", false)]                              // finally の外
+    [InlineData(@"// try { d.ShowDialog(o); } finally { WindowsErrorReporting.Reapply(); }", false)]                                    // コメントの中
+    public void The_finally_check_detects_what_it_claims(string source, bool expected)
+    {
+        Assert.Equal(expected, HasFinallyReapplyAfterShowDialog(source));
     }
 
     [Fact]
@@ -139,6 +159,10 @@ public sealed class ShellBoundaryGuardTests
     }
 
     // ---------------------------------------------------------------- 実装
+
+    /// <summary><c>try { ...ShowDialog(...)... } finally { ...WindowsErrorReporting.Reapply... }</c> の形があるか(波括弧の入れ子の無い try と finally)。コメントは除く。</summary>
+    private static bool HasFinallyReapplyAfterShowDialog(string source) =>
+        Regex.IsMatch(StripComments(source), @"\btry\s*\{[^{}]*\.ShowDialog\([^{}]*\}\s*finally\s*\{[^{}]*\bWindowsErrorReporting\s*\.\s*Reapply\b[^{}]*\}");
 
     private static IEnumerable<string> ProductViolations(string fileName, string source)
     {

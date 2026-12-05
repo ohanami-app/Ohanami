@@ -357,21 +357,6 @@ internal sealed class LlamaServer : IAsyncDisposable
     private static LlamaServer Launch(LlamaServerLaunch launch, string exe, int port, ChildProcessGuard guard, ICoreLog log)
     {
         IReadOnlyList<string> args = LlamaServerArguments.Build(launch, port);
-        var psi = new ProcessStartInfo
-        {
-            FileName = exe,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (string a in args) psi.ArgumentList.Add(a);
-        if (launch.Environment is not null)
-        {
-            foreach (KeyValuePair<string, string> kv in launch.Environment) psi.Environment[kv.Key] = kv.Value;
-        }
 
         Directory.CreateDirectory(launch.LogDirectory);
         string logPath = Path.Combine(launch.LogDirectory, "llama-server-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".log");
@@ -381,7 +366,7 @@ internal sealed class LlamaServer : IAsyncDisposable
         Process process;
         try
         {
-            process = Process.Start(psi) ?? throw new LlamaServerException("llama-server を起動できなかった(Process.Start が null)");
+            process = ChildProcessLauncher.Start(exe, args, launch.Environment, log);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

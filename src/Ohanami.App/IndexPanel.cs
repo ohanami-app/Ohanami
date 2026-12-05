@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using Microsoft.Win32;
 using Ohanami.Core;
 
 namespace Ohanami.App;
@@ -375,11 +374,10 @@ internal sealed class IndexPanel : DockPanel
     private async void OnAddFolder(object sender, RoutedEventArgs e)
     {
         if (_core is not { } core) return;
-        var dialog = new OpenFolderDialog { Title = NoticeWords.AddFolderDialogTitle, Multiselect = false };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        if (FolderPicker.Pick(NoticeWords.AddFolderDialogTitle, Window.GetWindow(this), _log) is not { } folder) return;
         try
         {
-            FolderInfo added = await core.Folders.AddAsync(dialog.FolderName);
+            FolderInfo added = await core.Folders.AddAsync(folder);
             _log.Info("フォルダを登録: " + added.Path);
         }
         catch (FolderRegistrationException ex)

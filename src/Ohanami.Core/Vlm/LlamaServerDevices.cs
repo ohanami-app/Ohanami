@@ -141,30 +141,16 @@ internal static class LlamaServerDevices
     /// <see cref="LlamaServerException"/>(<see cref="LlamaServerFailureKind.DeviceListFailed"/>。DLL が読めない終了コードだけ <see cref="LlamaServerFailureKind.FilesMissing"/>)。
     /// <paramref name="ct"/> が切れたら、プロセスを止めて <see cref="OperationCanceledException"/>。
     /// </summary>
-    public static async Task<IReadOnlyList<LlamaDevice>> ListAsync(string exePath, IReadOnlyDictionary<string, string>? environment, TimeSpan timeout, CancellationToken ct)
+    public static async Task<IReadOnlyList<LlamaDevice>> ListAsync(string exePath, IReadOnlyDictionary<string, string>? environment, TimeSpan timeout, ICoreLog log, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(exePath);
+        ArgumentNullException.ThrowIfNull(log);
         string exe = Path.GetFullPath(exePath);
-        var psi = new ProcessStartInfo
-        {
-            FileName = exe,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("--list-devices");
-        if (environment is not null)
-        {
-            foreach (KeyValuePair<string, string> kv in environment) psi.Environment[kv.Key] = kv.Value;
-        }
 
         Process process;
         try
         {
-            process = Process.Start(psi) ?? throw ListFailed("--list-devices を起動できなかった(Process.Start が null)");
+            process = ChildProcessLauncher.Start(exe, ["--list-devices"], environment, log);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

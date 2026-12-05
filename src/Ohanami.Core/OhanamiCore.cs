@@ -179,7 +179,7 @@ public sealed class OhanamiCore : IAsyncDisposable
             string embedderExe = Path.Combine(options.NativeDirectory, EmbedChildLaunch.ExeName);
             runners.Add(new VlmRunner(db, VlmCatalog.Current, VlmCatalog.Name, VlmRunnerSettings.ForProduct(vlm, Path.Combine(dbDirectory, "logs")),
                 _vlmGuard, new VlmVerifier(), captions, time, options.Log,
-                ct => GpuListClient.InspectAsync(embedderExe, GpuSelector.MinimumDedicatedMiB, GpuListClient.DefaultTimeout, ct), _power));
+                ct => GpuListClient.InspectAsync(embedderExe, GpuSelector.MinimumDedicatedMiB, GpuListClient.DefaultTimeout, options.Log, ct), _power));
         }
         Indexer = new Indexer(db, scanner, runners, time, RuntimeInfo.AppVersion(), options.Log,
             purger: new MissingImagePurger(db, _ftsIndex, hashes => { foreach (string hash in hashes) _vectors.Remove(hash); }));

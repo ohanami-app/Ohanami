@@ -199,29 +199,16 @@ internal static class GpuListClient
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
-    public static async Task<GpuInspection> InspectAsync(string exePath, ulong minimumDedicatedMiB, TimeSpan timeout, CancellationToken ct)
+    public static async Task<GpuInspection> InspectAsync(string exePath, ulong minimumDedicatedMiB, TimeSpan timeout, ICoreLog log, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(exePath);
         string exe = Path.GetFullPath(exePath);
         if (!File.Exists(exe)) throw new NativeRuntimeException($"画像の埋め込みの実行ファイルが無い: {exe}。zip を展開し直す", NativeFailureKind.FilesMissing);
 
-        var psi = new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = exe,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = System.Text.Encoding.UTF8,
-            StandardErrorEncoding = System.Text.Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("--list-gpu");
-        psi.ArgumentList.Add(minimumDedicatedMiB.ToString(CultureInfo.InvariantCulture));
-
         System.Diagnostics.Process process;
         try
         {
-            process = System.Diagnostics.Process.Start(psi) ?? throw new EmbedAnomalyException("GPU の一覧の子を起動できなかった(Process.Start が null)");
+            process = ChildProcessLauncher.Start(exe, ["--list-gpu", minimumDedicatedMiB.ToString(CultureInfo.InvariantCulture)], environment: null, log);
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

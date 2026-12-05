@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Ohanami.Core.Tests.Data;
+using Ohanami.Core.Tests.Indexing;
 using Ohanami.Core.Vlm;
 using Xunit;
 
@@ -171,7 +172,7 @@ public sealed class LlamaServerDevicesTests
     // ------------------------------------------------------------------ ListAsync(偽のサーバ)
 
     private static Task<IReadOnlyList<LlamaDevice>> List(IReadOnlyDictionary<string, string>? env = null, TimeSpan? timeout = null, CancellationToken? ct = null) =>
-        LlamaServerDevices.ListAsync(FakeLlama.ExePath, env, timeout ?? TimeSpan.FromSeconds(20), ct ?? Ct);
+        LlamaServerDevices.ListAsync(FakeLlama.ExePath, env, timeout ?? TimeSpan.FromSeconds(20), new TestLog(), ct ?? Ct);
 
     [Fact]
     public async Task List_runs_the_executable_and_reads_the_default_device()
@@ -240,7 +241,7 @@ public sealed class LlamaServerDevicesTests
         using var dir = new TempDirectory();
 
         LlamaServerException e = await Assert.ThrowsAsync<LlamaServerException>(() =>
-            LlamaServerDevices.ListAsync(dir.File("no-such-llama-server.exe"), null, TimeSpan.FromSeconds(5), Ct));
+            LlamaServerDevices.ListAsync(dir.File("no-such-llama-server.exe"), null, TimeSpan.FromSeconds(5), new TestLog(), Ct));
 
         Assert.Equal(LlamaServerFailureKind.DeviceListFailed, e.Kind);
     }
