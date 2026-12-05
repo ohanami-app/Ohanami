@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Ohanami.Core.Native;
 using Ohanami.Core.Tests.Indexing;
@@ -115,4 +117,26 @@ public sealed class ErrorModeKeeperTests
         Assert.Equal(TimeSpan.FromSeconds(1), ErrorModeKeeper.DefaultPeriod);
         Assert.Throws<ArgumentOutOfRangeException>(() => new ErrorModeKeeper(new TestLog(), () => Standing(), TimeSpan.Zero));
     }
+
+    [Theory]
+    [InlineData("public ErrorModeKeeper(ICoreLog log) : this(log, WindowsErrorReporting.Reapply, DefaultPeriod) { }", true)]
+    [InlineData("public ErrorModeKeeper(ICoreLog log) : this(log, () => default, DefaultPeriod) { }", false)]                         // 偽物を渡す
+    [InlineData("public ErrorModeKeeper(ICoreLog log) : this(log, WindowsErrorReporting.Reapply, null) { }", false)]                 // タイマーを作らない
+    [InlineData("public ErrorModeKeeper(ICoreLog log) : this(log, WindowsErrorReporting.Reapply, TimeSpan.FromHours(1)) { }", false)] // 間隔が違う
+    [InlineData("internal ErrorModeKeeper(ICoreLog log) : this(log, WindowsErrorReporting.Reapply, DefaultPeriod) { }", false)]       // public でない
+    public void The_check_of_the_public_constructor_detects_what_it_claims(string code, bool expectOk)
+    {
+        Assert.Equal(expectOk, PublicConstructorUsesTheRealReapply(code));
+    }
+
+    [Fact]
+    public void The_public_constructor_passes_the_real_reapply_and_the_default_period()
+    {
+        string code = CommentStripper.StripCSharp(File.ReadAllText(Path.Combine(RepoPaths.Root, "src", "Ohanami.Core", "Native", "ErrorModeKeeper.cs")));
+        Assert.True(PublicConstructorUsesTheRealReapply(code),
+            "ErrorModeKeeper(ICoreLog) が、WindowsErrorReporting.Reapply と DefaultPeriod を渡していない(偽物や、別の間隔にすると、本物が動かない)");
+    }
+
+    private static bool PublicConstructorUsesTheRealReapply(string code) =>
+        Regex.IsMatch(code, @"\bpublic\s+ErrorModeKeeper\s*\(\s*ICoreLog\s+\w+\s*\)\s*:\s*this\s*\(\s*\w+\s*,\s*WindowsErrorReporting\.Reapply\s*,\s*DefaultPeriod\s*\)");
 }

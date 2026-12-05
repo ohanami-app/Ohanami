@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Ohanami.App.Tests;
@@ -37,18 +39,52 @@ public sealed class ProgramErrorModeTests
         string program = File.ReadAllText(Path.Combine(ShellBoundaryGuardTests.RepoRoot(), "src", "Ohanami.App", "Program.cs"));
         string code = ShellBoundaryGuardTests.StripComments(program);
 
-        // 1 つだけ、using var で(Main の終わりまで生きて、終わるときに止まる)、ログを作った直後に始める(ADR 0053)
-        Assert.Equal(1, CountOf(code, "new ErrorModeKeeper("));
-        Assert.Matches(@"\busing\s+var\s+\w+\s*=\s*new\s+ErrorModeKeeper\s*\(\s*log\s*\)\s*;", code);
+        // 1 つだけ、Main の本体と同じ深さの using var で(Main の終わりまで生きて、終わるときに止まる)、ログを作った直後に始める(ADR 0053)
+        Assert.Empty(KeeperProblems(code));
         int log = code.IndexOf("new FileCoreLog(", StringComparison.Ordinal);
         int keeper = code.IndexOf("new ErrorModeKeeper(", StringComparison.Ordinal);
         Assert.True(log > 0 && keeper > log, "ErrorModeKeeper を、ログを作る前に始めている");
         // 窓・ダイアログ・子の起動より前(モーダルの間も立て直す)
         foreach (string later in new[] { "new Application", "StartupGate.Run(", "application.Run(" })
             Assert.True(code.IndexOf(later, StringComparison.Ordinal) > keeper, later + " が、定期的な立て直しを始める前にある");
-        // Main の外(別のメソッドや、ローカル関数)で始めない: Main の本体の中にある
+    }
+
+    [Theory]
+    [InlineData("public static int Main() { var log = new L(); using var k = new ErrorModeKeeper(log); return 0; }", true)]
+    [InlineData("public static int Main() { var log = new L(); { using var k = new ErrorModeKeeper(log); } return 0; }", false)]                         // 入れ子のブロック(ブロックの終わりで止まる)
+    [InlineData("public static int Main() { var log = new L(); if (a) { using var k = new ErrorModeKeeper(log); } return 0; }", false)]                // 条件の中
+    [InlineData("public static int Main() { var log = new L(); try { using var k = new ErrorModeKeeper(log); } finally { } return 0; }", false)]       // try の中
+    [InlineData("public static int Main() { var log = new L(); static void Local(L log) { using var k = new ErrorModeKeeper(log); } return 0; }", false)]  // ローカル関数の中
+    [InlineData("public static int Main() { var log = new L(); var k = new ErrorModeKeeper(log); return 0; }", false)]                                  // using が無い
+    [InlineData("public static int Main() { var log = new L(); using (var k = new ErrorModeKeeper(log)) { } return 0; }", false)]                       // using 文(var の形でない)
+    [InlineData("public static int Main() { var log = new L(); using var k = new ErrorModeKeeper(log); using var j = new ErrorModeKeeper(log); return 0; }", false)]   // 2 つ
+    [InlineData("public static int Main() { var log = new L(); return 0; } static void Other(L log) { using var k = new ErrorModeKeeper(log); }", false)]       // Main の外
+    [InlineData("static void Other(L log) { using var k = new ErrorModeKeeper(log); }", false)]                                                          // Main が無い
+    public void The_keeper_check_detects_what_it_claims(string code, bool expectOk)
+    {
+        Assert.Equal(expectOk, KeeperProblems(code).Count == 0);
+    }
+
+    /// <summary>ErrorModeKeeper の始め方の問題(空なら無し): ちょうど 1 つ、<c>using var x = new ErrorModeKeeper(log);</c> の形で、<c>Main</c> の本体と同じ深さ(入れ子のブロックや、ローカル関数の中でない)。</summary>
+    private static List<string> KeeperProblems(string code)
+    {
+        var problems = new List<string>();
+        if (CountOf(code, "new ErrorModeKeeper(") != 1) problems.Add("new ErrorModeKeeper( が、ちょうど 1 つでない");
+        if (!Regex.IsMatch(code, @"\busing\s+var\s+\w+\s*=\s*new\s+ErrorModeKeeper\s*\(\s*log\s*\)\s*;")) problems.Add("using var x = new ErrorModeKeeper(log); の形でない");
         int main = code.IndexOf("public static int Main()", StringComparison.Ordinal);
-        Assert.True(main > 0 && keeper > main, "ErrorModeKeeper が Main の中にない");
+        int keeper = code.IndexOf("new ErrorModeKeeper(", StringComparison.Ordinal);
+        if (main < 0) { problems.Add("Main が見つからない"); return problems; }
+        if (keeper < main) { problems.Add("ErrorModeKeeper が Main の中にない"); return problems; }
+        int open = code.IndexOf('{', main);
+        int depth = 0;
+        for (int i = open; i < keeper; i++)
+        {
+            if (code[i] == '{') depth++;
+            else if (code[i] == '}') depth--;
+            if (depth == 0) { problems.Add("ErrorModeKeeper が Main の本体の外にある(Main の閉じ括弧のあと)"); return problems; }
+        }
+        if (depth != 1) problems.Add($"ErrorModeKeeper が Main の本体と同じ深さにない(深さ {depth}。入れ子のブロックの終わりで止まる)");
+        return problems;
     }
 
     private static int CountOf(string text, string needle)
