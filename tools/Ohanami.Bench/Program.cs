@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Ohanami.Core.Native;
 
 namespace Ohanami.Bench;
 
@@ -76,6 +77,8 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        // 子の llama-server と埋め込みの子が引き継ぐので、何かを起こすより前に立てる(アプリの Main と同じ。ADR 0053)
+        WindowsErrorReporting.Disable();
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };

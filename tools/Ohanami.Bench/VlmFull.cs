@@ -224,7 +224,7 @@ internal static class VlmFull
         string vlmModelDir = Path.Combine(o.ModelsDirectory, VlmCatalog.DirectoryName);
         var verifier = new VlmVerifier();
         await verifier.VerifyModelAsync(vlmModelDir, spec, ct);
-        LlamaServerVersion version = await verifier.VerifyLlamaServerAsync(o.LlamaServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, ct);
+        LlamaServerVersion version = await verifier.VerifyLlamaServerAsync(o.LlamaServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, new ConsoleLog(), ct);
         Out($"検証済み: VLM のモデル 2 ファイルの sha256、llama-server build {version.Build} commit {version.Commit}。model_id = {spec.ModelId}");
 
         // ---- DB と走査

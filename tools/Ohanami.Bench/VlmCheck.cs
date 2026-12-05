@@ -81,7 +81,7 @@ internal static class VlmCheck
         string modelDir = Path.Combine(o.ModelsDirectory, VlmCatalog.DirectoryName);
         var verifier = new VlmVerifier();
         await verifier.VerifyModelAsync(modelDir, spec, ct);
-        LlamaServerVersion version = await verifier.VerifyLlamaServerAsync(o.LlamaServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, ct);
+        LlamaServerVersion version = await verifier.VerifyLlamaServerAsync(o.LlamaServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, new ConsoleLog(), ct);
         Out($"検証済み: モデル 2 ファイルの sha256、llama-server build {version.Build} commit {version.Commit}。model_id(VlmCatalog)= {spec.ModelId}");
         if (o.ImageMaxTokens != VlmCatalog.ImageMaxTokens)
             Out($"注意: --image-max-tokens {o.ImageMaxTokens} は VlmCatalog の {VlmCatalog.ImageMaxTokens} と違う(この実行だけ。model_id は変わる)。");

@@ -62,7 +62,7 @@ public sealed class RealLlamaServerTests
         var sw = Stopwatch.StartNew();
         await verifier.VerifyModelAsync(ModelDirectory, VlmCatalog.Current, Ct);
         TimeSpan verifyModels = sw.Elapsed;
-        LlamaServerVersion version = await verifier.VerifyLlamaServerAsync(ServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, Ct);
+        LlamaServerVersion version = await verifier.VerifyLlamaServerAsync(ServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, log, Ct);
         Assert.Equal(VlmCatalog.LlamaServerBuild, version.Build);
 
         using ChildProcessGuard guard = new(dir.File("llama-server.pid"), log);
@@ -100,7 +100,7 @@ public sealed class RealLlamaServerTests
         var log = new TestLog();
         var verifier = new VlmVerifier();
         await verifier.VerifyModelAsync(ModelDirectory, VlmCatalog.Current, Ct);
-        await verifier.VerifyLlamaServerAsync(ServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, Ct);
+        await verifier.VerifyLlamaServerAsync(ServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, log, Ct);
         byte[] png = RenderTextImage("HELLO 123", "こんにちは");
 
         using ChildProcessGuard guard = new(dir.File("llama-server.pid"), log);
@@ -187,7 +187,7 @@ public sealed class RealLlamaServerTests
         var log = new TestLog();
         var verifier = new VlmVerifier();
         await verifier.VerifyModelAsync(ModelDirectory, VlmCatalog.Current, Ct);
-        await verifier.VerifyLlamaServerAsync(ServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, Ct);
+        await verifier.VerifyLlamaServerAsync(ServerExe, VlmCatalog.LlamaServerExeSha256, VlmCatalog.LlamaServerBuild, VlmCatalog.LlamaServerCommit, log, Ct);
         byte[] png = RenderTextImage("SUNRISE 42", "テスト");
         using SkiaSharp.SKBitmap bitmap = SkiaSharp.SKBitmap.Decode(png);
         using SkiaSharp.SKImage image = SkiaSharp.SKImage.FromBitmap(bitmap);

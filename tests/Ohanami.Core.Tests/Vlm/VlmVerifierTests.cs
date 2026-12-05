@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Ohanami.Core.Models;
 using Ohanami.Core.Tests.Data;
+using Ohanami.Core.Tests.Indexing;
 using Ohanami.Core.Vlm;
 using Xunit;
 
@@ -121,7 +122,7 @@ public sealed class VlmVerifierTests
     {
         string sha = Sha(await File.ReadAllBytesAsync(FakeLlama.ExePath, Ct));
 
-        LlamaServerVersion v = await new VlmVerifier().VerifyLlamaServerAsync(FakeLlama.ExePath, sha, 12110, "cd959bae9", Ct);
+        LlamaServerVersion v = await new VlmVerifier().VerifyLlamaServerAsync(FakeLlama.ExePath, sha, 12110, "cd959bae9", new TestLog(), Ct);
 
         Assert.Equal(12110, v.Build);
         Assert.Equal("cd959bae9", v.Commit);
@@ -134,18 +135,18 @@ public sealed class VlmVerifierTests
         string sha = Sha(await File.ReadAllBytesAsync(FakeLlama.ExePath, Ct));
         var verifier = new VlmVerifier();
 
-        ModelMismatchException hash = await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(FakeLlama.ExePath, new string('0', 64), 12110, "cd959bae9", Ct));
+        ModelMismatchException hash = await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(FakeLlama.ExePath, new string('0', 64), 12110, "cd959bae9", new TestLog(), Ct));
         Assert.Contains("sha256 が違う", hash.Message, StringComparison.Ordinal);
         Assert.Equal(new string('0', 64), hash.Expected);
 
-        ModelMismatchException build = await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(FakeLlama.ExePath, sha, 12111, "cd959bae9", Ct));
+        ModelMismatchException build = await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(FakeLlama.ExePath, sha, 12111, "cd959bae9", new TestLog(), Ct));
         Assert.Contains("ビルドが違う", build.Message, StringComparison.Ordinal);
         Assert.Equal("build 12110, commit cd959bae9", build.Actual);
 
-        await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(FakeLlama.ExePath, sha, 12110, "deadbeef0", Ct));
+        await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(FakeLlama.ExePath, sha, 12110, "deadbeef0", new TestLog(), Ct));
 
         using var dir = new TempDirectory();
-        ModelMismatchException none = await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(dir.File("nope.exe"), sha, 12110, "cd959bae9", Ct));
+        ModelMismatchException none = await Assert.ThrowsAsync<ModelMismatchException>(() => verifier.VerifyLlamaServerAsync(dir.File("nope.exe"), sha, 12110, "cd959bae9", new TestLog(), Ct));
         Assert.Contains("llama-server.exe が無い", none.Message, StringComparison.Ordinal);
     }
 
@@ -163,10 +164,10 @@ public sealed class VlmVerifierTests
     public async Task Version_capture_fails_on_a_nonzero_exit_and_on_timeout()
     {
         ModelMismatchException bad = await Assert.ThrowsAsync<ModelMismatchException>(() =>
-            VlmVerifier.CaptureVersionTextAsync(FakeLlama.ExePath, Ct, TimeSpan.FromSeconds(30), FakeLlama.Env(("FAKE_LLAMA_VERSION_EXIT", "7"))));
+            VlmVerifier.CaptureVersionTextAsync(FakeLlama.ExePath, Ct, TimeSpan.FromSeconds(30), new TestLog(), FakeLlama.Env(("FAKE_LLAMA_VERSION_EXIT", "7"))));
         Assert.Contains("終了コード 7", bad.Message, StringComparison.Ordinal);
 
         await Assert.ThrowsAsync<TimeoutException>(() =>
-            VlmVerifier.CaptureVersionTextAsync(FakeLlama.ExePath, Ct, TimeSpan.FromMilliseconds(500), FakeLlama.Env(("FAKE_LLAMA_VERSION_HANG_MS", "20000"))));
+            VlmVerifier.CaptureVersionTextAsync(FakeLlama.ExePath, Ct, TimeSpan.FromMilliseconds(500), new TestLog(), FakeLlama.Env(("FAKE_LLAMA_VERSION_HANG_MS", "20000"))));
     }
 }

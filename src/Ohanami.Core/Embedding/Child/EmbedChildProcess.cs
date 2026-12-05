@@ -151,30 +151,11 @@ internal sealed class EmbedChildProcess
         EmbedChildProcess? child = null;
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = exe,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-            psi.ArgumentList.Add("--model");
-            psi.ArgumentList.Add(launch.ModelPath);
-            psi.ArgumentList.Add("--pipe-in");
-            psi.ArgumentList.Add(toChild.GetClientHandleAsString());
-            psi.ArgumentList.Add("--pipe-out");
-            psi.ArgumentList.Add(fromChild.GetClientHandleAsString());
-            if (launch.Environment is not null)
-            {
-                foreach (KeyValuePair<string, string> kv in launch.Environment) psi.Environment[kv.Key] = kv.Value;
-            }
+            string[] arguments = ["--model", launch.ModelPath, "--pipe-in", toChild.GetClientHandleAsString(), "--pipe-out", fromChild.GetClientHandleAsString()];
 
             try
             {
-                process = Process.Start(psi) ?? throw new EmbedAnomalyException("子を起動できなかった(Process.Start が null)");
+                process = ChildProcessLauncher.Start(exe, arguments, launch.Environment, log);
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException)
             {

@@ -233,7 +233,7 @@ internal sealed class VlmRunner : JobRunner
         run.ReportEngine(new EngineStatus(EnginePhase.Checking, null, null));
         await _verifier.VerifyModelAsync(_settings.ModelDirectory, _spec, ct).ConfigureAwait(false);
         _version = await _verifier.VerifyLlamaServerAsync(
-            _settings.ServerExePath, _settings.ExpectedExeSha256, _settings.ExpectedBuild, _settings.ExpectedCommit, ct, _settings.VersionTimeout).ConfigureAwait(false);
+            _settings.ServerExePath, _settings.ExpectedExeSha256, _settings.ExpectedBuild, _settings.ExpectedCommit, _log, ct, _settings.VersionTimeout).ConfigureAwait(false);
         await EnsureModelRegisteredAsync(ct).ConfigureAwait(false);
 
         if (head)
@@ -245,7 +245,7 @@ internal sealed class VlmRunner : JobRunner
         SelectedGpu gpu = _gpu ?? throw new InvalidOperationException("実行の頭で GPU を選んでいない(起こし直しの前に、頭の起動がある)");
 
         IReadOnlyList<LlamaDevice> devices = await LlamaServerDevices.ListAsync(
-            _settings.ServerExePath, _settings.ServerEnvironment, _settings.DevicesTimeout ?? LlamaServerDevices.DefaultTimeout, ct).ConfigureAwait(false);
+            _settings.ServerExePath, _settings.ServerEnvironment, _settings.DevicesTimeout ?? LlamaServerDevices.DefaultTimeout, _log, ct).ConfigureAwait(false);
         LlamaDeviceChoice choice = LlamaServerDevices.Choose(devices, gpu.Name, head ? null : _headMatch);
         if (head)
         {

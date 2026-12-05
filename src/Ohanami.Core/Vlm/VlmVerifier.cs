@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Ohanami.Core.Models;
+using Ohanami.Core.Native;
 
 namespace Ohanami.Core.Vlm;
 
@@ -71,7 +72,7 @@ internal sealed class VlmVerifier
     /// <paramref name="expectedBuild"/> / <paramref name="expectedCommit"/> と一致すること。検証済み(同じパス・サイズ・更新日時)なら、<c>--version</c> の結果も覚えていて、再実行しない。
     /// </summary>
     public async Task<LlamaServerVersion> VerifyLlamaServerAsync(
-        string exePath, string expectedSha256, int expectedBuild, string expectedCommit, CancellationToken ct = default, TimeSpan? versionTimeout = null)
+        string exePath, string expectedSha256, int expectedBuild, string expectedCommit, ICoreLog log, CancellationToken ct = default, TimeSpan? versionTimeout = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(exePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
@@ -95,7 +96,7 @@ internal sealed class VlmVerifier
             throw new ModelMismatchException($"llama-server.exe の sha256 が違う: 期待 {expectedSha256}、実際 {actual} (場所: {full})。", "llama-server.exe", expectedSha256, actual);
         }
 
-        string text = await CaptureVersionTextAsync(full, ct, versionTimeout ?? TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        string text = await CaptureVersionTextAsync(full, ct, versionTimeout ?? TimeSpan.FromSeconds(60), log).ConfigureAwait(false);
         LlamaServerVersion version = ParseVersion(text);
         if (version.Build != expectedBuild || !string.Equals(version.Commit, expectedCommit, StringComparison.OrdinalIgnoreCase))
         {
@@ -122,25 +123,9 @@ internal sealed class VlmVerifier
     }
 
     /// <summary><c>llama-server --version</c> を実行して、出力の全文(標準出力 + 標準エラー)を返す。タイムアウト・終了コードが 0 でないときは例外。</summary>
-    public static async Task<string> CaptureVersionTextAsync(string exePath, CancellationToken ct, TimeSpan timeout, IReadOnlyDictionary<string, string>? environment = null)
+    public static async Task<string> CaptureVersionTextAsync(string exePath, CancellationToken ct, TimeSpan timeout, ICoreLog log, IReadOnlyDictionary<string, string>? environment = null)
     {
-        var psi = new ProcessStartInfo
-        {
-            FileName = exePath,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        psi.ArgumentList.Add("--version");
-        if (environment is not null)
-        {
-            foreach (KeyValuePair<string, string> kv in environment) psi.Environment[kv.Key] = kv.Value;
-        }
-
-        using Process p = Process.Start(psi) ?? throw new InvalidOperationException($"{exePath} --version を起動できなかった");
+        using Process p = ChildProcessLauncher.Start(exePath, ["--version"], environment, log);
         Task<string> stdout = p.StandardOutput.ReadToEndAsync(ct);
         Task<string> stderr = p.StandardError.ReadToEndAsync(ct);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
