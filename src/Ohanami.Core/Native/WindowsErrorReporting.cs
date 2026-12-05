@@ -8,8 +8,9 @@ namespace Ohanami.Core.Native;
 /// プロセス全体のエラーモードに <c>SEM_NOGPFAULTERRORBOX</c> を足す。子プロセスは、起動のときにこの値を引き継ぐ(<c>Process.Start</c> で起こした子で確かめている。
 /// スレッド単位の <c>SetThreadErrorMode</c> は、引き継がれない)。<b>戻さない</b>: 戻すと、そのあいだに落ちたプロセスが報告される。
 /// <see cref="Disable"/> を呼ぶのは、プロセスの起動の最初に 1 度(アプリの <c>Main</c>、子プロセスの exe の <c>Main</c>)。何度呼んでも、足すのは同じ旗だけ。
-/// そのあと、ほかの部品がプロセスのエラーモードを置き換えることがある(シェルのファイル選択ダイアログは、表示の間に値を <c>0x1</c> に置き換えて、閉じても戻さない)。
-/// 子を起こす前(<see cref="ChildProcessLauncher"/>)と、ダイアログのあとは、<see cref="Reapply()"/> で立て直す。
+/// そのあと、ほかの部品がプロセスのエラーモードを置き換えることがある(シェルのファイル選択ダイアログは、表示の間に値を <c>0x1</c> に置き換えて、閉じても戻さない。
+/// 画像のエクスプローラーへのドラッグも、値を <c>0x8001</c> に置き換えて残す)。アプリは、<see cref="ErrorModeKeeper"/> が一定の間隔で、子を起こす前(<see cref="ChildProcessLauncher"/>)と、
+/// フォルダを選ぶダイアログのあとも、<see cref="Reapply()"/> で立て直す。
 /// </summary>
 public static class WindowsErrorReporting
 {
