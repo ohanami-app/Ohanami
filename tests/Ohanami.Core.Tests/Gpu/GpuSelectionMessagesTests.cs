@@ -106,7 +106,7 @@ public sealed class GpuSelectionMessagesTests
     }
 
     [Fact]
-    public void Every_sentence_leads_with_what_cannot_be_used_and_what_to_do_then_puts_the_detail_in_parentheses()
+    public void Every_sentence_leads_with_what_cannot_be_used_or_found_and_what_to_do_then_puts_the_detail_in_parentheses()
     {
         foreach (string s in All.Concat(WithParenthesizedNames))
         {
