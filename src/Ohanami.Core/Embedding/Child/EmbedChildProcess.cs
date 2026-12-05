@@ -83,6 +83,8 @@ internal sealed class EmbedChildProcess
     private volatile bool _killedByDeadline;
     private volatile bool _broken;
     private volatile bool _ready;
+    private volatile bool _nonOkHelloReceived;   // 使えない(または作れなかった)というあいさつを受け取った(そのあと子が ExitNotUsable で終わるのは、決めた終わり方)
+    private readonly TaskCompletionSource _helloSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);   // あいさつの受け取りが終わった(受け取れても、受け取れなくても)
     private int _exitHandled;
     private long _exitCodeKept = NoExitCodeKept;
     private int _requestCount;
@@ -206,6 +208,12 @@ internal sealed class EmbedChildProcess
 
     private async Task ReceiveHelloAsync(CancellationToken ct)
     {
+        try { await ReceiveHelloCoreAsync(ct).ConfigureAwait(false); }
+        finally { _helloSettled.TrySetResult(); }
+    }
+
+    private async Task ReceiveHelloCoreAsync(CancellationToken ct)
+    {
         EmbedMessage? message;
         try
         {
@@ -253,6 +261,7 @@ internal sealed class EmbedChildProcess
                 return;
             case EmbedHelloResult.Unusable:
                 _broken = true;
+                _nonOkHelloReceived = true;
                 throw new NativeRuntimeException(hello.Message!, hello.FailureKind switch
                 {
                     EmbedFailureKinds.FilesMissing => NativeFailureKind.FilesMissing,
@@ -262,6 +271,7 @@ internal sealed class EmbedChildProcess
                 });
             default:
                 _broken = true;
+                _nonOkHelloReceived = true;
                 throw new EmbedAnomalyException("子がセッションを作れなかった: " + hello.Message);
         }
     }
@@ -422,7 +432,8 @@ internal sealed class EmbedChildProcess
     }
 
     /// <summary>
-    /// プロセスが終わった。こちらから止めた(kill した)のでなく、終了コードが 0 でなければ、異常な終わりとして、アプリのログに 1 件残す
+    /// プロセスが終わった。こちらから止めた(kill した)のでなく、終了コードが 0 でなければ、異常な終わりとして、アプリのログに 1 件残す。
+    /// ただし、使えない(または作れなかった)というあいさつを受け取ったあとの <see cref="EmbedChildHost.ExitNotUsable"/> は、子の決めた終わり方なので残さない
     /// (終了コード・段・処理中の画像のハッシュ・標準エラーの末尾。<see cref="ChildExitReport"/>)。記録は 1 回だけ。
     /// </summary>
     private void OnProcessExited()
@@ -450,7 +461,26 @@ internal sealed class EmbedChildProcess
             hash = _activeImageHash;
             stage = !_ready ? ChildStages.BeforeHello : hash is not null ? ChildStages.InRequest(_requestCount) : ChildStages.Idle;
         }
+        // 使えない・作れないというあいさつを送って ExitNotUsable で終わるのは、子の決めた終わり方(理由は、あいさつの内容として親が記録する)。
+        // 終わりの知らせが、あいさつを読み終える前に来ることがあるので、あいさつの受け取りが終わるのを待ってから決める
+        if (code == EmbedChildHost.ExitNotUsable && !_ready)
+        {
+            _ = ReportUnlessNotUsableAsync(code, stage, hash);
+            return;
+        }
         _ = ReportAbnormalExitAsync(code, stage, hash);
+    }
+
+    private async Task ReportUnlessNotUsableAsync(int code, string stage, string? hash)
+    {
+        // あいさつの待ちは HelloTimeout までで終わる。それを過ぎても受け取りが終わらなければ、あいさつは来なかったとして記録する
+        await Task.WhenAny(_helloSettled.Task, Task.Delay(_launch.HelloTimeout + TimeSpan.FromSeconds(1))).ConfigureAwait(false);
+        if (_nonOkHelloReceived)
+        {
+            _exitReported.TrySetResult();
+            return;
+        }
+        await ReportAbnormalExitAsync(code, stage, hash).ConfigureAwait(false);
     }
 
     private async Task ReportAbnormalExitAsync(int code, string stage, string? hash)

@@ -9,6 +9,7 @@ using Ohanami.Core.Embedding;
 using Ohanami.Core.Embedding.Child;
 using Ohanami.Core.Indexing;
 using Ohanami.Core.Models;
+using Ohanami.Core.Native;
 using Ohanami.Core.Tests.Data;
 using Ohanami.Core.Tests.Indexing;
 using Ohanami.Core.Tests.Scanning;
@@ -114,6 +115,37 @@ public sealed class FakeChildTests : IDisposable
         var e = await Assert.ThrowsAsync<NativeRuntimeException>(() => ChildEmbedder.CreateAsync(Launch("unusable:" + kind), _log, Ct));
         Assert.Contains("偽の子: 使えない", e.Message, StringComparison.Ordinal);
         Assert.Equal(expected, e.Kind);
+    }
+
+    // ---- 子の終わり方の記録(ADR 0053): 使えないというあいさつを送って決めた終わり方(ExitNotUsable)は、異常な終わりとして残さない
+
+    [Theory]
+    [InlineData("unusable:gpu_unavailable")]      // 使えない(待っても直らない)というあいさつを送って、終了コード 10 で終わる
+    [InlineData("hello-failed-then-ok")]          // 作れなかったというあいさつを送って、終了コード 10 で終わる(最初の子)
+    public async Task A_child_that_sent_a_not_usable_greeting_and_exits_with_the_not_usable_code_is_not_logged_as_an_abnormal_exit(string spec)
+    {
+        await Assert.ThrowsAnyAsync<Exception>(() => ChildEmbedder.CreateAsync(Launch(spec, marker: true), _log, Ct));
+        // 始めの失敗では、子を止めてから戻る(止めるのは、終わりの記録を書き終えるまで待つ)。それでも書かれていないことを見るので、少し待って、もう一度見る
+        await Task.Delay(500, Ct);
+        AssertNoAbnormalExitLogged();
+    }
+
+    [Fact]
+    public async Task A_child_that_exits_with_the_not_usable_code_before_the_greeting_is_logged_as_an_abnormal_exit_before_the_greeting()
+    {
+        await Assert.ThrowsAsync<NativeRuntimeException>(() => ChildEmbedder.CreateAsync(Launch("die-before-hello:10"), _log, Ct));
+        Assert.True(await IndexingFixture.WaitUntilAsync(() => _log.Messages.Any(m => m.Contains("異常に終了した", StringComparison.Ordinal))));
+        string line = Assert.Single(_log.Messages, m => m.Contains("異常に終了した", StringComparison.Ordinal));
+        Assert.Contains("終了コード 0x0000000A", line, StringComparison.Ordinal);
+        Assert.Contains("段: " + ChildStages.BeforeHello, line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_child_that_dies_before_the_greeting_with_another_code_is_still_logged_as_an_abnormal_exit()
+    {
+        await Assert.ThrowsAsync<NativeRuntimeException>(() => ChildEmbedder.CreateAsync(Launch("die-before-hello"), _log, Ct));
+        Assert.True(await IndexingFixture.WaitUntilAsync(() => _log.Messages.Any(m => m.Contains("異常に終了した", StringComparison.Ordinal))));
+        Assert.Contains(_log.Messages, m => m.Contains("終了コード 0x00000007", StringComparison.Ordinal) && m.Contains("段: " + ChildStages.BeforeHello, StringComparison.Ordinal));
     }
 
     [Fact]
