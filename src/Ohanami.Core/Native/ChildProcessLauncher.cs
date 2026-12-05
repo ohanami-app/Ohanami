@@ -8,7 +8,7 @@ namespace Ohanami.Core.Native;
 
 /// <summary>
 /// 子プロセス(llama-server・画像の埋め込みの子)を起こす、製品で唯一の入口(ADR 0053)。<c>src/Ohanami.Core</c> で <c>ProcessStartInfo</c> と <c>Process.Start</c> を使ってよいのは、このファイルだけ
-/// (<c>ChildProcessLauncherGuardTests</c> が見張る)。
+/// (<c>ChildProcessLauncherGuardTests</c> が見張る。見張るのは <c>src</c> だけで、<c>tools/</c> の手元専用の道具(<c>Ohanami.KanaYardstick</c> が llama-server を直接起こす)は対象にしない)。
 /// 子は、起こす時点の親のエラーモードを引き継ぐ。親のエラーモードは、起動の最初に <see cref="WindowsErrorReporting.Disable"/> で旗を立てたあとも、ほかの部品が置き換えることがある
 /// (シェルのファイル選択ダイアログは、表示の間に <c>0x1</c> に置き換えて、閉じても戻さない)。だから、起こす直前に毎回 <see cref="WindowsErrorReporting.Reapply()"/> で立て直す。
 /// 立て直しても立たなければ、旗の無い子を、分かっていて起こさない(<see cref="InvalidOperationException"/>。呼ぶ側の「起動できなかった」の扱いに乗る)。

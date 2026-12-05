@@ -11,11 +11,12 @@ namespace Ohanami.Core.Tests;
 /// 子プロセスを、<c>ChildProcessLauncher</c>(起こす直前に、Windows のエラー報告を止める旗を立て直す。ADR 0053)の 1 か所からだけ起こすことの見張り。
 /// ソースを読んで(コメントは除く)、次を確かめる。
 /// <list type="number">
-/// <item><c>src/Ohanami.Core</c> で、<c>ProcessStartInfo</c> と <c>Process.Start</c>(と <c>new Process</c>)を使ってよいファイルは、<c>ChildProcessLauncher.cs</c> だけ。</item>
+/// <item><c>src/Ohanami.Core</c> で、子を起こす書き方(<c>ProcessStartInfo</c>・<c>Process.Start</c>・<c>new Process</c>・型を書かない <c>Process p = new()</c>・<c>StartInfo</c>・
+///   <c>using static</c> や別名・<c>CreateProcess</c>/<c>ShellExecute</c> の P/Invoke)を使ってよいファイルは、<c>ChildProcessLauncher.cs</c> だけ。</item>
 /// <item>子を起こす 5 つの場所(llama-server の起動・<c>--list-devices</c>・<c>--version</c>、画像の埋め込みの子の起動・<c>--list-gpu</c>)が、<c>ChildProcessLauncher.Start(</c> を呼ぶ。</item>
 /// <item><c>ChildProcessLauncher.cs</c> の中で、立て直しが <c>Process.Start</c> より前にある。</item>
 /// </list>
-/// 見張れない範囲: <c>src/Ohanami.Core</c> の外(App は <c>ShellBoundaryGuardTests</c> が <c>Process.Start</c> を禁じる)、リフレクションや <c>LoadLibrary</c> のような、名前を書かない起こし方、
+/// 見張れない範囲: <c>src/Ohanami.Core</c> の外(App は <c>ShellBoundaryGuardTests</c> が <c>Process.Start</c> を禁じる。<c>tools/</c> は手元専用の道具で、対象にしない)、リフレクションや <c>LoadLibrary</c> のような、名前を書かない起こし方、
 /// 別の部品が起こす子(シェルが開く別のアプリなど)。
 /// </summary>
 public sealed class ChildProcessLauncherGuardTests
@@ -27,7 +28,12 @@ public sealed class ChildProcessLauncherGuardTests
     [
         ("ProcessStartInfo", @"\bProcessStartInfo\b"),
         ("Process.Start", @"\bProcess\s*\.\s*Start\b"),
-        ("new Process", @"\bnew\s+Process\b"),
+        ("new Process", @"\bnew\s+(?:System\s*\.\s*Diagnostics\s*\.\s*)?Process\b"),
+        ("Process x = new(...)", @"\bProcess\s+\w+\s*=\s*new\s*\("),       // 目的の型が決まる new()
+        ("StartInfo", @"\bStartInfo\b"),                                    // p.StartInfo = new() { ... } のように、型の名前を書かずに組む
+        ("using static ...Process", @"\busing\s+static\s+System\s*\.\s*Diagnostics\s*\.\s*Process\b"),   // Start(...) だけで起こせる
+        ("using 別名 = ...Process", @"\busing\s+\w+\s*=\s*System\s*\.\s*Diagnostics\s*\.\s*Process\w*\b"),   // 別名で起こせる
+        ("CreateProcess / ShellExecute", @"\b(?:CreateProcess|ShellExecute)\w*\b"),   // P/Invoke
     ];
 
     /// <summary>子を起こす場所のファイル(どれも <c>ChildProcessLauncher.Start(</c> を呼ぶ)。</summary>
@@ -107,6 +113,14 @@ public sealed class ChildProcessLauncherGuardTests
     [InlineData("var p = System.Diagnostics.Process.Start(psi);")]
     [InlineData("var p = Process . Start(psi);")]
     [InlineData("var p = new Process { StartInfo = psi };")]
+    [InlineData("Process p = new(); p.StartInfo = new() { FileName = exe }; p.Start();")]               // 型の名前を書かない組み方
+    [InlineData("var p = new System.Diagnostics.Process(); p.Start();")]
+    [InlineData("p.StartInfo.FileName = exe;")]
+    [InlineData("using static System.Diagnostics.Process;")]
+    [InlineData("using P = System.Diagnostics.Process;")]
+    [InlineData("using PSI = System.Diagnostics.ProcessStartInfo;")]
+    [InlineData("[DllImport(\"kernel32.dll\")] static extern bool CreateProcessW(string app);")]
+    [InlineData("ShellExecuteEx(ref info);")]
     public void A_start_outside_the_launcher_is_reported(string code)
     {
         Assert.NotEmpty(Violations("Elsewhere.cs", code));
@@ -118,6 +132,9 @@ public sealed class ChildProcessLauncherGuardTests
     [InlineData("using Process p = ChildProcessLauncher.Start(exe, [\"--version\"], null, log);")]
     [InlineData("Process.GetProcessById(pid).Kill();")]
     [InlineData("process.Kill(entireProcessTree: true);")]
+    [InlineData("Process[] all = Process.GetProcessesByName(\"x\");")]
+    [InlineData("using Process owner = Process.GetCurrentProcess();")]
+    [InlineData("var info = new ChildStartInfo();")]
     public void Ordinary_process_code_and_comments_are_not_reported(string code)
     {
         Assert.Empty(Violations("Elsewhere.cs", code));
