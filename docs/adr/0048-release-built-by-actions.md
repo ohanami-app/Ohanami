@@ -23,7 +23,7 @@
 - `.github/workflows/release-publish.yml`: 手で動かすだけ。木から版を読み、下書きの Release を公開する。それだけをする。公開のあと、タグが下書きの対象のコミットを指すことを確かめる。
 - 権限: 既定は `contents: read`。Release を作るジョブだけ `contents: write`。秘密は `GITHUB_TOKEN` だけ。
 - 版は `src/Directory.Build.props` の `Version` が唯一の置き場(zip の名前・タグ `v<版>`・DLL の版の情報)。版を手で打つ欄は無い。
-- SDK は `global.json` で 10.0.404 の 1 つに固定する(`rollForward: disable`)。許可の表の .NET の SHA-256 が、この SDK で作った値だから。SDK を上げるときは、`global.json` と表を同じ変更で直す。
+- SDK は `global.json` で 10.0.405 の 1 つに固定する(`rollForward: disable`)。許可の表の .NET の SHA-256 が、この SDK で作った値だから。SDK を上げるときは、`global.json` と表を同じ変更で直す。
 - 行末は `.gitattributes` の `* text=auto eol=lf` で、どの環境の取り出しでも LF にそろえる。ランナーの git は、取り出しで CRLF に変えるため。
 - Release のビルドは、PathMap でパスを消し、SourceLink を切る(`build/OhanamiPathMap.props`)。
 - ワークフローの書き方の決まり(きっかけ・部品の固定と数・ランナーの画像・キャッシュ無し・権限・秘密)は、`ReleaseWorkflowTests` が、YAML を文字列で読んで見張る。

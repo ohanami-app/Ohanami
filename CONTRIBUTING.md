@@ -7,7 +7,7 @@ Ohanami をソースからビルドして、テストを回し、変更を出す
 | もの | 内容 |
 |---|---|
 | OS | Windows 11(64 ビット)。WPF のアプリなので、Windows 以外ではビルドできません |
-| .NET SDK | `global.json` が決める版(10.0.404。これと同じ版だけが使えます) |
+| .NET SDK | `global.json` が決める版(10.0.405。これと同じ版だけが使えます) |
 | GPU | 通常のビルドとテストには要りません。アプリを動かす・GPU のテストには、専用の VRAM が 8GB 以上の GPU が要ります(確かめたのは RTX 3070 です)。検索のベンチ(`tools/Ohanami.Bench`)の VRAM の計測は `nvidia-smi` を使うので、その部分は NVIDIA の GPU が要ります |
 | `runtime/` | 同梱する DLL(llama.cpp の Vulkan 版・VC++ ランタイム)。Git に入れないので、自分で置きます(下) |
 | `models/` | モデルのファイル。Git に入れません。通常のテストが要るのは、トークナイザの 1 ファイルだけです(下) |
